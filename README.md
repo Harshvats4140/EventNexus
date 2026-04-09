@@ -91,7 +91,7 @@ node app.js
 ## 📸 Screenshots
 
 ### 🏠 Home Page
-![Home](screenshots/index.png.png)
+![Home](screenshots/index.png)
 
 ### 📅 Events Page
 ![Events](screenshots/events.png)
