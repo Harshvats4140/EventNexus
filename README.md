@@ -65,7 +65,7 @@ DBMS/
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/your-username/dbms.git
+git clone https://github.com/Harshvats4140/mysql-dbms-project.git
 ```
 
 2. Setup Database:

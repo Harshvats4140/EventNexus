@@ -11,9 +11,6 @@ app.use(bodyParser.json());
 const PORT = 2000;
 const ADMIN_PASS = "admin123";
 
-// ===============================
-// 🔗 MYSQL CONNECTION
-// ===============================
 const db = mysql.createConnection({
   host: "localhost",
   user: "root",

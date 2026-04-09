@@ -7,7 +7,7 @@ const mysql = require("mysql2");
 const pool = mysql.createPool({
     host: "localhost",
     user: "root",
-    password: "Harsh@4140",   // 👉 put your MySQL password
+    password: "Harsh@4140",  
     database: "event_management",
     waitForConnections: true,
     connectionLimit: 10,
@@ -18,9 +18,6 @@ const pool = mysql.createPool({
 const db = pool.promise();
 
 
-// ===============================
-// ✅ TEST CONNECTION
-// ===============================
 async function testConnection() {
     try {
         const conn = await db.getConnection();
