@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Event Registration</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+<!-- ================= NAVBAR ================= -->
+<div class="navbar">
+    📝 Event Registration
+</div>
+
+
+<!-- ================= FORM CONTAINER ================= -->
+<div class="container">
+
+    <h2>Register for Event</h2>
+
+    <form id="regForm">
+
+        <!-- NAME -->
+        <input type="text" id="name" placeholder="Full Name" required>
+
+        <!-- EMAIL -->
+        <input type="email" id="email" placeholder="Email Address" required>
+
+        <!-- UID -->
+        <input type="text" id="uid" placeholder="College UID / ID" required>
+
+        <!-- COLLEGE -->
+        <input type="text" id="college" placeholder="College / Organization" required>
+
+        <!-- PHONE -->
+        <input type="tel" id="phone" placeholder="Phone Number" required>
+
+        <!-- USER TYPE -->
+        <select id="userType" required>
+            <option value="">Select Participant Type</option>
+            <option value="student">🎓 Student</option>
+            <option value="professional">💼 Professional</option>
+        </select>
+
+        <!-- SUBMIT -->
+        <button type="submit">Register Now</button>
+
+    </form>
+
+    <!-- MESSAGE -->
+    <p id="message"></p>
+
+</div>
+
+
+<!-- ================= INFO BOX ================= -->
+<div class="container" style="margin-top:20px;">
+    <h3>📌 Important Information</h3>
+    <ul style="text-align:left;">
+        <li>All your details will be securely stored in the database.</li>
+        <li>For limited events, registration closes once slots are full.</li>
+        <li>Please ensure your UID and contact details are correct.</li>
+    </ul>
+</div>
+
+
+<!-- ================= SCRIPT ================= -->
+<script src="js/script.js"></script>
+
+</body>
+
+</html>

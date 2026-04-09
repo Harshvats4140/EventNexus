@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Panel</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- YOUR MAIN CSS -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+<!-- ================= NAVBAR ================= -->
+<div class="navbar">
+    ⚙️ Admin Dashboard
+</div>
+
+<div class="container">
+
+    <!-- ================= ADD EVENT ================= -->
+    <div class="card">
+        <h2>➕ Add Event</h2>
+
+        <form id="eventForm">
+            <input id="eventName" placeholder="Event Name" required>
+            <input id="location" placeholder="Location" required>
+            <input id="eventDate" type="date" required>
+            <textarea id="description" placeholder="Description" required></textarea>
+
+            <select id="eventType" required>
+                <option value="">Select Event Type</option>
+                <option value="limited">Limited</option>
+                <option value="unlimited">Unlimited</option>
+            </select>
+
+            <input id="maxSlots" placeholder="Max Slots (only for limited events)">
+
+            <button type="submit">Add Event</button>
+        </form>
+
+        <p id="eventMsg"></p>
+    </div>
+
+
+    <!-- ================= EVENTS LIST ================= -->
+    <div class="card">
+        <h2>📅 All Events</h2>
+
+        <table id="eventsTable">
+            <tr>
+                <th>Name</th>
+                <th>Date</th>
+                <th>Location</th>
+                <th>Type</th>
+                <th>Actions</th>
+            </tr>
+        </table>
+    </div>
+
+
+    <!-- ================= REPORTS ================= -->
+    <div class="card">
+        <h2>📊 Reports</h2>
+
+        <button onclick="viewData()">👀 View All Data</button>
+        <button onclick="downloadReport()">📄 Download Full Report</button>
+
+        <div id="dataContainer"></div>
+    </div>
+
+</div>
+
+
+<!-- ================= SCRIPT ================= -->
+<script src="js/script.js"></script>
+
+<script>
+const pass = prompt("Enter Admin Password:");
+if (pass !== "admin123") {
+    alert("Access Denied ❌");
+    window.location.href = "index.html";
+}
+// ===============================
+// LOAD EVENTS INTO TABLE
+// ===============================
+async function loadAdminEvents() {
+    try {
+        const res = await fetch("http://localhost:2000/api/events");
+        const events = await res.json();
+
+        const table = document.getElementById("eventsTable");
+
+        table.innerHTML = `
+            <tr>
+                <th>Name</th>
+                <th>Date</th>
+                <th>Location</th>
+                <th>Type</th>
+                <th>Actions</th>
+            </tr>
+        `;
+
+        events.forEach(event => {
+            table.innerHTML += `
+            <tr>
+                <td>${event.event_name}</td>
+                <td>${new Date(event.event_date).toLocaleDateString()}</td>
+                <td>${event.location}</td>
+                <td>${event.event_type}</td>
+                <td class="actions">
+    <button onclick="viewEventReport(${event.event_id})">View</button>
+    <button onclick="editEvent(${event.event_id})">Edit</button>
+    <button onclick="deleteEvent(${event.event_id})">Delete</button>
+</td>
+            </tr>
+            `;
+        });
+
+    } catch (err) {
+        console.error("Error loading events:", err);
+    }
+}
+
+function updateEventInUI(id, name, location, date) {
+    const rows = document.querySelectorAll("table tr");
+
+    rows.forEach(row => {
+        if (row.innerHTML.includes(`editEvent(${id})`)) {
+            const cells = row.querySelectorAll("td");
+
+            cells[0].innerText = name;
+            cells[1].innerText = new Date(date).toLocaleDateString();
+            cells[2].innerText = location;
+        }
+    });
+}
+// ===============================
+// INIT
+// ===============================
+window.onload = function () {
+    loadAdminEvents();
+
+    const form = document.getElementById("eventForm");
+    if (form) {
+        form.addEventListener("submit", handleAddEvent);
+    }
+};
+</script>
+
+</body>
+
+</html>

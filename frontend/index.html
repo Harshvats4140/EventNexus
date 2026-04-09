@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Event Portal</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- MAIN CSS -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+<!-- ================= NAVBAR ================= -->
+<div class="navbar">
+    🎉 Event Portal DBMS PROJECT BY HARSHVARDHAN(UID-24BCY70246)
+</div>
+
+<!-- ================= HEADER ================= -->
+<div class="header">
+    <h1>Explore Events</h1>
+    <p>Register for exciting tech events happening around you 🚀</p>
+</div>
+
+<!-- ================= ADMIN BUTTON ================= -->
+<div class="admin-panel">
+    <button onclick="goToAdmin()">⚙️ Admin Panel</button>
+</div>
+
+<!-- ================= EVENTS ================= -->
+<div class="container">
+    <div id="events-container" class="events-grid">
+        <!-- Events will load here -->
+    </div>
+</div>
+
+<!-- ================= SCRIPT ================= -->
+<script src="js/script.js"></script>
+
+<script>
+    // Redirect to admin panel
+    function goToAdmin() {
+        window.location.href = "admin.html";
+    }
+
+    // Ensure events load (backup trigger)
+    window.onload = function () {
+        if (typeof loadEvents === "function") {
+            loadEvents();
+        }
+    };
+</script>
+
+</body>
+
+</html>
