@@ -51,7 +51,7 @@ const requiredFiles = [
   "frontend/sw.js",
   "frontend/robots.txt",
   "frontend/eventnexus-logo.png",
-  "frontend/eventnexus-logo-light.svg",
+  "frontend/eventnexus-logo-light.png",
   "frontend/favicon.svg"
 ];
 

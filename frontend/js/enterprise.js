@@ -125,7 +125,7 @@
       strip.classList.remove("club-strip-portal");
       const renderChips = () => {
         strip.innerHTML =
-          `<button type="button" class="club-chip ${activeClubId === "all" ? "active" : ""}" data-club-id="all">All Ascent Circle</button>` +
+          `<button type="button" class="club-chip ${activeClubId === "all" ? "active" : ""}" data-club-id="all">All communities</button>` +
           clubs
             .map(
               (c) => `
@@ -825,20 +825,25 @@
   async function refreshEnterpriseAdminData() {
     if (document.body.classList.contains("role-volunteer")) return;
 
+    const isSuperAdmin = document.body.classList.contains("role-super_admin");
     const [clubsRes, hooksRes, remRes, staffRes] = await Promise.all([
-      fetch(`${API_BASE}/clubs`).catch(() => null),
-      document.body.classList.contains("role-super_admin") ? adminFetch("/webhooks").catch(() => null) : Promise.resolve(null),
-      document.body.classList.contains("role-super_admin") ? adminFetch("/reminders/stats").catch(() => null) : Promise.resolve(null),
-      document.body.classList.contains("role-super_admin") ? adminFetch("/staff").catch(() => null) : Promise.resolve(null)
+      adminFetch(isSuperAdmin ? "/clubs" : "/workspace").catch(() => null),
+      isSuperAdmin ? adminFetch("/webhooks").catch(() => null) : Promise.resolve(null),
+      isSuperAdmin ? adminFetch("/reminders/stats").catch(() => null) : Promise.resolve(null),
+      isSuperAdmin ? adminFetch("/staff").catch(() => null) : Promise.resolve(null)
     ]);
 
     if (clubsRes?.ok) {
-      const clubs = await clubsRes.json();
+      const clubsPayload = await clubsRes.json();
+      const clubs = Array.isArray(clubsPayload) ? clubsPayload : [clubsPayload];
       const sel = document.getElementById("eventClubId");
       if (sel) {
         const cur = sel.value;
-        sel.innerHTML = `<option value="">Default (All Ascent Circle)</option>` + clubs.map((c) => `<option value="${c.club_id}">${escapeHtml(c.name)}</option>`).join("");
-        if (cur) sel.value = cur;
+        sel.innerHTML = isSuperAdmin
+          ? `<option value="">Default (Ascent Circle)</option>` + clubs.map((c) => `<option value="${c.club_id}">${escapeHtml(c.name)}</option>`).join("")
+          : clubs.map((c) => `<option value="${c.club_id}">Your workspace — ${escapeHtml(c.name)}</option>`).join("");
+        if (!isSuperAdmin && clubs[0]) sel.value = String(clubs[0].club_id);
+        else if (cur) sel.value = cur;
       }
       const staffClubSel = document.getElementById("staffClubId");
       if (staffClubSel) {

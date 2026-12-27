@@ -164,7 +164,7 @@
             <div class="form-group" style="margin-bottom:12px;">
               <label class="form-label" for="cpNew">New Password <span class="req">*</span></label>
               <div class="password-wrap">
-                <input type="password" id="cpNew" class="input-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required>
+                <input type="password" id="cpNew" class="input-control" placeholder="At least 12 characters" minlength="12" maxlength="256" autocomplete="new-password" required>
                 <button type="button" class="password-toggle" data-toggle-pw="cpNew" aria-label="Show password">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -176,7 +176,7 @@
             </div>
             <div class="form-group" style="margin-bottom:6px;">
               <label class="form-label" for="cpConfirm">Confirm New Password <span class="req">*</span></label>
-              <input type="password" id="cpConfirm" class="input-control" minlength="8" autocomplete="new-password" required>
+              <input type="password" id="cpConfirm" class="input-control" minlength="12" maxlength="256" autocomplete="new-password" required>
             </div>
             <div id="changePasswordMsg" class="form-alert" role="status"></div>
           </div>
@@ -360,7 +360,7 @@
               <div class="form-group" style="margin-bottom:10px;">
                 <label class="form-label" for="pResetNewPass">New Password <span class="req">*</span></label>
                 <div class="password-wrap">
-                  <input type="password" id="pResetNewPass" class="input-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required>
+                  <input type="password" id="pResetNewPass" class="input-control" placeholder="At least 12 characters" minlength="12" maxlength="256" autocomplete="new-password" required>
                   <button type="button" class="password-toggle" data-toggle-pw="pResetNewPass" aria-label="Show password">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                   </button>

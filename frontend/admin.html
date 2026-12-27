@@ -20,7 +20,7 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="auth-logo">
-          <img src="eventnexus-logo-light.svg" class="brand-img-light"
+          <img src="eventnexus-logo-light.png" class="brand-img-light"
             alt="EventNexus. Discover. Register. Experience.">
           <img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience.">
         </div>
@@ -79,15 +79,16 @@
             autocomplete="email" required>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
-          <label class="form-label" for="gateSignupWorkspace">Club / Organization <span
-              class="form-hint">(Optional)</span></label>
-          <input type="text" id="gateSignupWorkspace" class="input-control" placeholder="Leave blank for Ascent Circle">
+          <label class="form-label" for="gateSignupWorkspace">Workspace name <span class="req">*</span></label>
+          <input type="text" id="gateSignupWorkspace" class="input-control" placeholder="e.g. Northbridge Robotics Club"
+            minlength="2" maxlength="120" autocomplete="organization" required>
+          <div class="form-hint" style="display:block; margin-top:5px;">Your events, attendees, and team access stay in this workspace.</div>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label" for="gateSignupPass">Password <span class="req">*</span></label>
           <div class="password-wrap">
-            <input type="password" id="gateSignupPass" class="input-control" placeholder="Minimum 8 characters"
-              minlength="8" autocomplete="new-password" required>
+            <input type="password" id="gateSignupPass" class="input-control" placeholder="At least 12 characters"
+              minlength="12" maxlength="256" autocomplete="new-password" required>
             <button type="button" class="password-toggle" data-toggle-pw="gateSignupPass" aria-label="Show password">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -104,10 +105,10 @@
         </div>
         <div class="form-group" style="margin-bottom:14px;">
           <label class="form-label" for="gateSignupConfirm">Confirm Password <span class="req">*</span></label>
-          <input type="password" id="gateSignupConfirm" class="input-control" minlength="8" autocomplete="new-password"
+          <input type="password" id="gateSignupConfirm" class="input-control" minlength="12" maxlength="256" autocomplete="new-password"
             required>
         </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Account &amp; Enter
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Workspace &amp; Enter
           Console</button>
         <div id="gateSignupMsg" class="form-alert" role="alert"></div>
       </form>
@@ -142,8 +143,8 @@
           <div class="form-group" style="margin-bottom:12px;">
             <label class="form-label" for="gateResetNewPass">New Password <span class="req">*</span></label>
             <div class="password-wrap">
-              <input type="password" id="gateResetNewPass" class="input-control" placeholder="Minimum 8 characters"
-                minlength="8" autocomplete="new-password" required>
+              <input type="password" id="gateResetNewPass" class="input-control" placeholder="At least 12 characters"
+                minlength="12" maxlength="256" autocomplete="new-password" required>
               <button type="button" class="password-toggle" data-toggle-pw="gateResetNewPass"
                 aria-label="Show password">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -181,7 +182,7 @@
     <aside class="admin-sidebar" id="adminSidebar">
       <div class="sidebar-brand">
         <a href="index.html" class="brand">
-          <span class="brand-lockup"><img src="eventnexus-logo-light.svg" class="brand-img-light"
+          <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light"
               alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark"
               alt="EventNexus. Discover. Register. Experience."></span>
         </a>

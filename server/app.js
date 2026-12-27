@@ -653,8 +653,8 @@ app.post("/api/auth/reset-password", loginLimiter, async (req, res) => {
   if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
     return res.status(400).json({ success: false, error: "Enter your email and the 6-digit reset code." });
   }
-  if (newPassword.length < 8 || newPassword.length > 256) {
-    return res.status(400).json({ success: false, error: "New password must be at least 8 characters long." });
+  if (newPassword.length < 12 || newPassword.length > 256) {
+    return res.status(400).json({ success: false, error: "New password must be between 12 and 256 characters." });
   }
 
   try {
@@ -697,8 +697,8 @@ app.post("/api/auth/change-password", requireStaff, async (req, res) => {
       error: "Master Super Admin password is managed via ADMIN_PASSWORD in server/.env."
     });
   }
-  if (!currentPassword || newPassword.length < 8 || newPassword.length > 256) {
-    return res.status(400).json({ success: false, error: "Enter your current password and a new password (min 8 characters)." });
+  if (!currentPassword || newPassword.length < 12 || newPassword.length > 256) {
+    return res.status(400).json({ success: false, error: "Enter your current password and a new password (12–256 characters)." });
   }
 
   try {

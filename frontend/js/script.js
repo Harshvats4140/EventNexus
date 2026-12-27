@@ -543,7 +543,11 @@ function getFilteredPortalEvents() {
 function renderPortalView() {
   const list = getFilteredPortalEvents();
   const countEl = document.getElementById("portalResultCount");
-  if (countEl) countEl.textContent = `Showing ${list.length} of ${portalEvents.length} events`;
+  const clubFilter = window._activeClubFilter || "all";
+  const tenantEventCount = clubFilter === "all"
+    ? portalEvents.length
+    : portalEvents.filter((event) => String(event.club_id || "") === String(clubFilter)).length;
+  if (countEl) countEl.textContent = `Showing ${list.length} of ${tenantEventCount} events`;
 
   const gridEl = document.getElementById("events-container");
   const calWrap = document.getElementById("portalCalendarWrap");

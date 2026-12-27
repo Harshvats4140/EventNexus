@@ -48,6 +48,7 @@ Event operations SaaS for campus and community organizers &bull; Powered by <str
 | Module | What Ships Out of the Box |
 | :--- | :--- |
 | **Public Discovery Portal** | Instant search, category & capacity filters, sorting, **Grid + Interactive Monthly Calendar** toggle, light/dark themes, live seat meters, and average star ratings. |
+| **Self-Service Workspaces** | Organizers create an isolated workspace, set its public name, tagline, logo and accent, then share a dedicated `/c/slug` event portal. |
 | **Self-Service Attendee Hub** | **Find My Pass** by private random pass code, offline ISO/IEC 18004 QR pass display, one-click `.ics` calendar export, verified attendee reviews, and self-service cancellation with email confirmation and automatic waitlist promotion. |
 | **Transactional Checkout** | MySQL `SELECT ... FOR UPDATE` row-level seat locks, live **Promo / Coupon Code** validation & redemption caps, automatic waitlist queueing when full, and printable QR Digital Passes. |
 | **Live Camera QR Desk** | Built-in **Camera QR Scanner** (`getUserMedia` + `BarcodeDetector`) with animated laser viewfinder, audio verification chimes, express manual check-in, and **Bulk Check-In All** per event. |
@@ -186,6 +187,7 @@ docker compose up -d --build
 | Auth | `POST/GET` | `/api/admin/login`, `/me`, `/logout` | Signed `HttpOnly` cookie & Bearer session auth |
 | Admin | `POST/PUT/DELETE` | `/api/add-event`, `/update-event/:id`, `/delete-event/:id` | Event lifecycle management |
 | Admin | `GET` | `/api/all-data` | Full CRM directory (payments, promos, check-ins) |
+| Organizer | `GET/PATCH` | `/api/workspace` | Update workspace branding and retrieve its public portal link |
 | Admin | `PATCH/POST` | `/api/registrations/:id/check-in`, `/check-in-by-code`, `/bulk-check-in` | Individual, QR/code, and bulk check-in |
 | Admin | `PUT/DELETE` | `/api/registrations/:id/payment`, `/registrations/:id` | Record offline payment or cancel + promote waitlist |
 | Admin | `CRUD` | `/api/promo-codes`, `/api/announcements`, `/api/audit-logs` | Promo engine, email broadcasts & audit trail |
