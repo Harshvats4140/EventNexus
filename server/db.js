@@ -87,14 +87,28 @@ async function ensureIndex(conn, dbName, tableName, indexName, columns, unique =
   const [indexes] = await conn.query(
     `SELECT INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS columns_used
      FROM INFORMATION_SCHEMA.STATISTICS
-     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+     WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = ?
      GROUP BY INDEX_NAME, NON_UNIQUE`,
-    [dbName, tableName]
+    [dbName, String(tableName).toLowerCase()]
   );
-  const desiredColumns = columns.join(",");
-  if (indexes.some((idx) => idx.columns_used === desiredColumns && (!unique || Number(idx.NON_UNIQUE) === 0))) return;
+  const desiredColumns = columns.join(",").toLowerCase();
+  const desiredName = String(indexName).toLowerCase();
+  if (
+    indexes.some(
+      (idx) =>
+        String(idx.INDEX_NAME || "").toLowerCase() === desiredName ||
+        (String(idx.columns_used || "").toLowerCase() === desiredColumns && (!unique || Number(idx.NON_UNIQUE) === 0))
+    )
+  ) {
+    return;
+  }
   const uniqueSql = unique ? "UNIQUE " : "";
-  await conn.query(`ALTER TABLE \`${tableName}\` ADD ${uniqueSql}INDEX \`${indexName}\` (${columns.map((c) => `\`${c}\``).join(", ")})`);
+  try {
+    await conn.query(`ALTER TABLE \`${tableName}\` ADD ${uniqueSql}INDEX \`${indexName}\` (${columns.map((c) => `\`${c}\``).join(", ")})`);
+  } catch (err) {
+    if (err.code === "ER_DUP_KEYNAME") return;
+    throw err;
+  }
 }
 
 /**

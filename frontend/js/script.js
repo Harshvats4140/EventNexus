@@ -503,11 +503,13 @@ async function initPortalPage() {
   } catch (err) {
     console.error("Error loading events:", err);
     updateApiStatus(false);
+    const countEl = document.getElementById("portalResultCount");
+    if (countEl) countEl.textContent = "Backend offline";
     container.innerHTML = `
       <div class="empty-state" style="grid-column: 1 / -1;">
         <div class="empty-state-icon">${ICONS.alertCircle}</div>
         <h3>Unable to reach EventNexus API</h3>
-        <p>Start the backend server (<code>node server/app.js</code>) and refresh to browse live events.</p>
+        <p>Start the backend server (<code>node server/app.js</code>) and refresh — or open <code>http://localhost:2000</code> directly.</p>
         <button class="btn btn-primary" onclick="window.location.reload()">Retry Connection</button>
       </div>
     `;

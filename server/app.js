@@ -55,11 +55,17 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || "")
   .map((s) => s.trim())
   .filter(Boolean);
 
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  if (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  return false;
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+      if (isAllowedOrigin(origin)) return callback(null, true);
       return callback(null, false);
     },
     credentials: true
@@ -69,7 +75,7 @@ app.use(
 app.use((req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !req.headers.origin) return next();
   const sameOrigin = `${req.protocol}://${req.get("host")}`;
-  if (req.headers.origin === sameOrigin || ALLOWED_ORIGINS.includes(req.headers.origin)) return next();
+  if (req.headers.origin === sameOrigin || isAllowedOrigin(req.headers.origin)) return next();
   return res.status(403).json({ success: false, error: "Request origin is not allowed." });
 });
 
