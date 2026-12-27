@@ -6,11 +6,12 @@
   <meta name="theme-color" content="#4f46e5">
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <script>try{const t=localStorage.getItem("eventnexus_theme")||localStorage.getItem("eventra_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch{}</script>
   <link rel="stylesheet" href="css/styles.css">
   <title>Join a workspace — EventNexus</title>
 </head>
 <body data-page="invite">
-  <main class="auth-gate">
+  <main class="auth-gate" style="flex-direction:column; align-items:center; gap:14px;">
     <section class="auth-card" aria-labelledby="inviteHeading">
       <header class="auth-header">
         <a href="index.html" class="auth-logo" aria-label="EventNexus home">
@@ -46,8 +47,8 @@
       <a id="workspaceInviteLoginLink" href="admin.html" class="btn btn-primary btn-full" hidden>Go to Console</a>
       <p class="auth-powered" style="text-align:center;margin-top:20px;font-size:12px;color:var(--text-muted);">EventNexus <span aria-hidden="true">•</span> Powered by <strong>Ascent Circle</strong></p>
     </section>
+    <footer class="invite-legal-footer" style="position:relative; z-index:1;"><span>EventNexus &bull; Powered by <strong>Ascent Circle</strong></span><nav aria-label="Legal and community links"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="terms.html#community-guidelines">Community guidelines</a><a href="mailto:ascentcircle.official@gmail.com">Contact</a><a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer">Instagram</a><a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer">WhatsApp community</a></nav></footer>
   </main>
-  <footer class="invite-legal-footer"><span>EventNexus &bull; Powered by <strong>Ascent Circle</strong></span><nav aria-label="Legal and community links"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="terms.html#community-guidelines">Community guidelines</a><a href="mailto:ascentcircle.official@gmail.com">Contact</a><a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer">Instagram</a><a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer">WhatsApp community</a></nav></footer>
   <script src="js/auth.js"></script>
 </body>
 </html>

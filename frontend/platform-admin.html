@@ -6,60 +6,61 @@
   <meta name="theme-color" content="#11121a">
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <script>try{const t=localStorage.getItem("eventnexus_theme")||localStorage.getItem("eventra_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch{}</script>
   <link rel="stylesheet" href="css/styles.css">
-  <title>Platform Control | EventNexus</title>
+  <title>Site Owner | EventNexus</title>
 </head>
 <body class="platform-admin-page" data-page="platform-admin">
   <div class="auth-gate" id="platformAuthGate">
     <form class="auth-card" id="platformLoginForm">
       <div class="auth-header">
         <div class="auth-logo"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus"><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus"></div>
-        <span class="section-kicker">ASCENT CIRCLE · PLATFORM CONTROL</span>
-        <h1>Platform administrator</h1>
-        <p>Sign in with your verified administrator email and password to manage the full EventNexus platform.</p>
+        <span class="section-kicker">ASCENT CIRCLE · EVENTNEXUS OWNER</span>
+        <h1>Site owner sign in</h1>
+        <p>Sign in to manage EventNexus.</p>
       </div>
       <div class="form-group" style="margin-bottom:12px;">
-        <label class="form-label" for="platformAdminEmail">Administrator email <span class="req">*</span></label>
+        <label class="form-label" for="platformAdminEmail">Email <span class="req">*</span></label>
         <input type="email" id="platformAdminEmail" class="input-control" autocomplete="username" placeholder="ascentcircle.official@gmail.com" required>
       </div>
       <div class="form-group" style="margin-bottom:12px;">
         <label class="form-label" for="platformAdminPassword">Password <span class="req">*</span></label>
         <div class="password-wrap">
-          <input type="password" id="platformAdminPassword" class="input-control" autocomplete="current-password" placeholder="Enter your administrator password" required>
+          <input type="password" id="platformAdminPassword" class="input-control" autocomplete="current-password" placeholder="Enter your password" required>
           <button type="button" class="password-toggle" id="platformTogglePass" aria-label="Show or hide password">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
-        <span class="form-hint">Protected with brute-force lockout after 5 failed attempts.</span>
+        <span class="form-hint">After a few incorrect tries, wait a moment before trying again.</span>
       </div>
-      <label class="platform-remember"><input type="checkbox" id="platformAdminRemember"> Keep me signed in for 7 days</label>
+      <label class="platform-remember"><input type="checkbox" id="platformAdminRemember"> Keep me signed in</label>
       <div class="form-alert" id="platformLoginMessage" role="alert"></div>
-      <button class="btn btn-primary btn-lg btn-full" type="submit" id="platformLoginButton">Sign in to platform control</button>
+      <button class="btn btn-primary btn-lg btn-full" type="submit" id="platformLoginButton">Sign in</button>
       <div class="platform-login-footer"><a href="admin.html">Event organizer sign in</a><a href="index.html">Public portal</a></div>
     </form>
   </div>
 
   <div class="platform-shell" id="platformApp" hidden>
     <aside class="platform-sidebar">
-      <a class="platform-brand" href="index.html"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus"><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus"><span>PLATFORM CONTROL</span></a>
+      <a class="platform-brand" href="index.html"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus"><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus"><span>SITE OWNER</span></a>
       <div class="platform-scope-label">ASCENT CIRCLE · OWNER ACCESS</div>
-      <nav class="platform-nav" aria-label="Platform administration">
+      <nav class="platform-nav" aria-label="Site owner navigation">
         <button class="active" type="button" data-platform-view="overview"><span>◫</span>Overview</button>
         <button type="button" data-platform-view="workspaces"><span>▦</span>Workspaces</button>
         <button type="button" data-platform-view="organizers"><span>♙</span>Organizers &amp; Staff</button>
         <button type="button" data-platform-view="events"><span>▣</span>All Events</button>
         <button type="button" data-platform-view="attendees"><span>♧</span>Attendees</button>
         <button type="button" data-platform-view="support"><span>✉</span>Support</button>
-        <button type="button" data-platform-view="operations"><span>⚙</span>Site Operations</button>
-        <button type="button" data-platform-view="activity"><span>◷</span>Activity Log</button>
+        <button type="button" data-platform-view="operations"><span>⚙</span>Site settings</button>
+        <button type="button" data-platform-view="activity"><span>◷</span>Recent activity</button>
       </nav>
       <div class="platform-sidebar-bottom"><a href="index.html">↗ Public portal</a><span>Powered by <strong>Ascent Circle</strong></span></div>
     </aside>
 
     <main class="platform-main">
       <header class="platform-topbar">
-        <div><div class="platform-eyebrow">SITE-WIDE MANAGEMENT</div><h1 id="platformTitle">Platform overview</h1><p id="platformSubtitle">A secure view of every workspace, organizer, event, and attendee.</p></div>
-        <div class="platform-top-actions"><span class="platform-user-chip" id="platformAdminName">Platform Owner</span><button class="btn btn-secondary btn-sm" type="button" id="platformRefreshBtn">Refresh</button><button class="btn btn-secondary btn-sm" type="button" id="platformLogoutBtn">Sign out</button></div>
+        <div><div class="platform-eyebrow">EVENTNEXUS MANAGEMENT</div><h1 id="platformTitle">Platform overview</h1><p id="platformSubtitle">Manage every organizer, event, and attendee.</p></div>
+        <div class="platform-top-actions"><span class="platform-user-chip" id="platformAdminName">Platform Owner</span><button class="platform-theme-button" type="button" id="platformThemeToggle" aria-label="Toggle light or dark mode" title="Toggle theme">◐</button><button class="btn btn-secondary btn-sm" type="button" id="platformRefreshBtn">Refresh</button><button class="btn btn-secondary btn-sm" type="button" id="platformLogoutBtn">Sign out</button></div>
       </header>
       <div id="platformGlobalMessage" class="platform-global-message" role="status" aria-live="polite" hidden></div>
 
@@ -72,8 +73,8 @@
           <article><span>Registrations</span><strong id="platformRegistrationCount">—</strong><small id="platformCheckedInCount">All attendee passes</small></article>
         </div>
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Live server &amp; load balancer status</h2><p>Active worker node, database status, memory usage, and email/payment readiness.</p></div><button type="button" class="btn btn-secondary btn-sm" id="platformOverviewCacheClearBtn">Clear API cache</button></div>
-          <div class="platform-ops-stats" id="platformHealthStrip">Checking system health…</div>
+          <div class="platform-card-heading"><div><h2>Platform status</h2><p>See whether EventNexus is ready to use.</p></div><button type="button" class="btn btn-secondary btn-sm" id="platformOverviewCacheClearBtn">Refresh status</button></div>
+          <div class="platform-ops-stats" id="platformHealthStrip">Checking platform status…</div>
         </div>
         <div class="platform-card">
           <div class="platform-card-heading"><div><h2>Platform events</h2><p>Recent activity across all organizer workspaces.</p></div><button type="button" class="btn btn-secondary btn-sm" data-platform-jump="events">Manage all events</button></div>
@@ -87,7 +88,7 @@
           <div class="platform-card-heading"><div><h2>Create workspace</h2><p>Set up a separate organizer portal and assign organizer accounts to it.</p></div></div>
           <form id="platformWorkspaceForm" class="platform-form-grid">
             <label>Workspace name<input class="input-control" id="platformWorkspaceName" maxlength="120" required placeholder="Northbridge Robotics Club"></label>
-            <label>Portal slug<input class="input-control mono" id="platformWorkspaceSlug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="northbridge-robotics"></label>
+            <label>Portal address name<input class="input-control mono" id="platformWorkspaceSlug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="northbridge-robotics"></label>
             <label>Public tagline<input class="input-control" id="platformWorkspaceTagline" maxlength="200" placeholder="Optional community description"></label>
             <label>Accent color<input class="input-control platform-color-input" id="platformWorkspaceColor" type="color" value="#4f46e5"></label>
             <button class="btn btn-primary" type="submit">Create workspace</button>
@@ -103,7 +104,7 @@
           <form id="platformStaffForm" class="platform-form-grid">
             <label>Full name<input class="input-control" id="platformStaffName" maxlength="100" required></label>
             <label>Email<input class="input-control" id="platformStaffEmail" type="email" maxlength="120" required></label>
-            <label>Initial password<input class="input-control" id="platformStaffPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required placeholder="Min 12 chars"></label>
+            <label>Initial password<input class="input-control" id="platformStaffPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required placeholder="At least 12 characters"></label>
             <label>Workspace<select class="select-control" id="platformStaffWorkspace" required><option value="">Select workspace</option></select></label>
             <label>Role<select class="select-control" id="platformStaffRole"><option value="organizer">Event organizer</option><option value="volunteer">Event staff / check-in</option><option value="super_admin">Platform administrator · full-site access</option></select></label>
             <button class="btn btn-primary" type="submit">Create staff account</button>
@@ -126,7 +127,7 @@
       <!-- ALL EVENTS -->
       <section class="platform-view" id="platformViewEvents">
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>All events</h2><p>Inspect, bulk-reassign workspaces, export, or delete events across every organizer.</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" id="platformExportEventsBtn">Export CSV</button><a class="btn btn-secondary btn-sm" href="admin.html?platformTools=1">Advanced event tools</a></div></div>
+          <div class="platform-card-heading"><div><h2>All events</h2><p>Review, move, download, or remove events across every organizer.</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" id="platformExportEventsBtn">Download events</button><a class="btn btn-secondary btn-sm" href="admin.html?platformTools=1">More event options</a></div></div>
           <div class="platform-search"><input class="input-control" id="platformEventSearch" type="search" placeholder="Search event, workspace, or venue…" aria-label="Search events"></div>
           <div class="platform-bulk-bar" id="eventsBulkBar" hidden>
             <strong id="eventsBulkCount">0 selected</strong>
@@ -143,14 +144,14 @@
       <!-- ATTENDEES -->
       <section class="platform-view" id="platformViewAttendees">
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>All attendee registrations</h2><p>Full platform-wide roster with bulk check-in, bulk removal, complete attendee details, and MailPilot CSV export.</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" id="platformExportAttendeesBtn">Export All CSV</button><a class="btn btn-primary btn-sm" href="https://mailpilot.cv" target="_blank" rel="noopener">Open MailPilot ↗</a></div></div>
+          <div class="platform-card-heading"><div><h2>All attendee registrations</h2><p>See every attendee, mark arrivals, remove registrations, or download contact details.</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" id="platformExportAttendeesBtn">Download all attendees</button><a class="btn btn-primary btn-sm" href="https://mailpilot.cv" target="_blank" rel="noopener">Open MailPilot ↗</a></div></div>
           <div class="platform-search"><input class="input-control" id="platformAttendeeSearch" type="search" placeholder="Search name, email, phone, UID, event, workspace, pass code…" aria-label="Search attendee registrations"></div>
           <div class="platform-bulk-bar" id="attendeesBulkBar" hidden>
             <strong id="attendeesBulkCount">0 selected</strong>
             <div class="platform-bulk-actions">
-              <button class="btn btn-primary btn-sm" type="button" id="bulkAttCheckInBtn">Bulk check-in</button>
-              <button class="btn btn-secondary btn-sm" type="button" id="bulkAttUncheckBtn">Revert check-in</button>
-              <button class="btn btn-secondary btn-sm" type="button" id="bulkAttExportBtn">Export selected CSV</button>
+              <button class="btn btn-primary btn-sm" type="button" id="bulkAttCheckInBtn">Mark selected arrived</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="bulkAttUncheckBtn">Undo arrival</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="bulkAttExportBtn">Download selected</button>
               <button class="btn btn-danger-soft btn-sm" type="button" id="bulkAttDeleteBtn">Remove selected</button>
             </div>
           </div>
@@ -166,49 +167,49 @@
       <!-- SITE OPERATIONS & SUPER ADMIN POWERS -->
       <section class="platform-view" id="platformViewOperations">
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Sitewide banner &amp; maintenance mode</h2><p>Broadcast a live notice across the top of the public site or pause new registrations during maintenance.</p></div></div>
+          <div class="platform-card-heading"><div><h2>Public notice and registration pause</h2><p>Show a notice across the public site or pause new registrations for a while.</p></div></div>
           <form id="platformSettingsForm" class="platform-form-grid">
             <label style="grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-direction:row;"><input type="checkbox" id="siteBannerEnabled"> <strong>Show sitewide announcement banner on public pages</strong></label>
             <label style="grid-column:span 2;">Banner message<input class="input-control" id="siteBannerText" maxlength="260" placeholder="e.g. Registrations are now open for Ascent Summit 2026!"></label>
             <label>Banner style<select class="select-control" id="siteBannerTone"><option value="info">Indigo (Info)</option><option value="success">Green (Announcement)</option><option value="warning">Amber (Important Notice)</option></select></label>
-            <label style="grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-direction:row; margin-top:6px;"><input type="checkbox" id="maintenanceModeToggle"> <strong>Enable Maintenance Mode (pauses new public registrations)</strong></label>
+            <label style="grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-direction:row; margin-top:6px;"><input type="checkbox" id="maintenanceModeToggle"> <strong>Pause new registrations</strong></label>
             <label style="grid-column:1 / -1;">Maintenance notice<input class="input-control" id="maintenanceMessageInput" maxlength="260" placeholder="EventNexus is undergoing brief scheduled maintenance. Please check back shortly."></label>
             <button class="btn btn-primary" type="submit">Save site controls</button>
           </form>
         </div>
 
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Security, cache &amp; full backup controls</h2><p>Emergency super-admin powers for instant session revocation, cache flush, and full JSON export.</p></div></div>
+          <div class="platform-card-heading"><div><h2>Account access and backups</h2><p>Sign everyone out, refresh saved page information, or download a complete backup.</p></div></div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="btn btn-secondary btn-sm" type="button" id="platformClearCacheBtn">Clear API Cache</button>
-            <button class="btn btn-secondary btn-sm" type="button" id="platformDownloadBackupBtn">Download Full JSON Backup</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="platformClearCacheBtn">Refresh saved page data</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="platformDownloadBackupBtn">Download full backup</button>
             <button class="btn btn-danger-soft btn-sm" type="button" id="platformRevokeSessionsBtn">Sign Out All Active Devices</button>
           </div>
         </div>
 
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Event notifications (Webhooks)</h2><p>Configure Discord, Slack, or generic HTTPS webhooks. Secret URLs stay hidden after saving.</p></div></div>
+          <div class="platform-card-heading"><div><h2>Automatic event alerts</h2><p>Send event updates to Discord, Slack, or another service. Private links stay hidden.</p></div></div>
           <form id="platformWebhookForm" class="platform-form-grid">
-            <label>Integration name<input class="input-control" id="platformWebhookName" maxlength="100" required placeholder="Organizer alerts"></label>
-            <label>Channel type<select class="select-control" id="platformWebhookType"><option value="discord">Discord</option><option value="slack">Slack</option><option value="generic">Generic JSON</option></select></label>
-            <label>HTTPS webhook URL<input class="input-control" id="platformWebhookUrl" type="url" required placeholder="https://…"></label>
-            <button class="btn btn-primary" type="submit">Add webhook</button>
+            <label>Alert name<input class="input-control" id="platformWebhookName" maxlength="100" required placeholder="Organizer alerts"></label>
+            <label>Where to send<select class="select-control" id="platformWebhookType"><option value="discord">Discord</option><option value="slack">Slack</option><option value="generic">Another service</option></select></label>
+            <label>Alert destination<input class="input-control" id="platformWebhookUrl" type="url" required placeholder="https://…"></label>
+            <button class="btn btn-primary" type="submit">Add alert</button>
           </form>
-          <div id="platformWebhookList" class="platform-support-list"><p>Loading integrations…</p></div>
+          <div id="platformWebhookList" class="platform-support-list"><p>Loading event alerts…</p></div>
         </div>
 
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Registration reminders &amp; MailPilot</h2><p>Check SMTP readiness or use <a href="https://mailpilot.cv" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;">MailPilot (mailpilot.cv)</a> for participant campaigns.</p></div><button class="btn btn-primary btn-sm" type="button" id="platformRunReminders">Run reminder cycle</button></div>
-          <div class="platform-ops-stats" id="platformReminderStats">Loading reminder status…</div>
+          <div class="platform-card-heading"><div><h2>Registration reminders &amp; MailPilot</h2><p>Check whether reminder emails are ready, or use <a href="https://mailpilot.cv" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;">MailPilot</a> for participant updates.</p></div><button class="btn btn-primary btn-sm" type="button" id="platformRunReminders">Send reminders now</button></div>
+          <div class="platform-ops-stats" id="platformReminderStats">Checking reminder emails…</div>
         </div>
 
-        <div class="platform-card"><div class="platform-card-heading"><div><h2>Event alert subscribers</h2><p>Export the email list collected by the public portal footer (also synced live to MailPilot).</p></div><button class="btn btn-secondary btn-sm" type="button" id="platformExportSubscribers">Export CSV</button></div><div class="platform-newsletter-list" id="platformNewsletterList">Loading subscribers…</div></div>
+        <div class="platform-card"><div class="platform-card-heading"><div><h2>Event alert subscribers</h2><p>Download the email list collected on the public site. New sign-ups also go to MailPilot.</p></div><button class="btn btn-secondary btn-sm" type="button" id="platformExportSubscribers">Download email list</button></div><div class="platform-newsletter-list" id="platformNewsletterList">Loading subscribers…</div></div>
       </section>
 
       <!-- SIMPLE-LANGUAGE ACTIVITY LOG -->
       <section class="platform-view" id="platformViewActivity">
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>Platform activity log (plain English)</h2><p>Every sign-in, security alert, event change, registration, payment, and admin action explained clearly.</p></div><button class="btn btn-secondary btn-sm" type="button" id="platformExportLogsBtn">Export Logs CSV</button></div>
+          <div class="platform-card-heading"><div><h2>Recent activity</h2><p>See who signed in and what changed across the platform.</p></div><button class="btn btn-secondary btn-sm" type="button" id="platformExportLogsBtn">Download activity</button></div>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
             <input class="input-control" id="platformAuditSearch" type="search" placeholder="Search who did what…" style="flex:1; min-width:220px;">
             <select class="select-control" id="platformAuditCategory">
@@ -218,14 +219,14 @@
               <option value="attendees">Attendees &amp; Check-in</option>
               <option value="payments">Payments &amp; Promos</option>
               <option value="support">Support &amp; Alerts</option>
-              <option value="admin">Platform Controls</option>
+              <option value="admin">Site settings</option>
             </select>
           </div>
           <div class="table-responsive"><table class="data-table"><thead><tr><th>When</th><th>Category</th><th>What happened (simple summary)</th><th>Who</th></tr></thead><tbody id="platformAuditBody"><tr><td colspan="4">Loading activity…</td></tr></tbody></table></div>
         </div>
       </section>
 
-      <footer class="platform-footer"><span>EventNexus platform control</span><span>Powered by <strong>Ascent Circle</strong></span></footer>
+      <footer class="platform-footer"><span>EventNexus site owner</span><span>Powered by <strong>Ascent Circle</strong></span></footer>
     </main>
 
     <!-- EDIT WORKSPACE DIALOG -->
@@ -235,7 +236,7 @@
         <input type="hidden" id="platformEditWorkspaceId">
         <div class="platform-form-grid platform-edit-form-grid">
           <label>Workspace name<input class="input-control" id="platformEditWorkspaceName" maxlength="120" required></label>
-          <label>Portal slug<input class="input-control mono" id="platformEditWorkspaceSlug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
+            <label>Portal address name<input class="input-control mono" id="platformEditWorkspaceSlug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
           <label>Public tagline<input class="input-control" id="platformEditWorkspaceTagline" maxlength="200"></label>
           <label>Accent color<input class="input-control platform-color-input" id="platformEditWorkspaceColor" type="color" value="#4f46e5"></label>
         </div>

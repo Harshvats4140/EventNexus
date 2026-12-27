@@ -1029,52 +1029,12 @@ app.get("/api/events", async (req, res) => {
       ) rev ON rev.event_id = e.event_id
       ORDER BY e.event_date ASC, e.event_id DESC
     `);
-    apiCache.set("public:events", rows, 15000);
+    apiCache.set("public:events", rows, 4000);
     res.setHeader("X-Cache", "MISS");
     res.json(rows);
   } catch (err) {
     console.error("Get events error:", err);
     res.status(500).json({ error: "Failed to load events." });
-  }
-});
-
-// ===============================
-// ADMIN: EVENTS IN THE CURRENT WORKSPACE
-// Keep organizer counts aligned with the workspace-scoped attendee directory.
-// Public event discovery intentionally remains global.
-// ===============================
-app.get("/api/admin/events", requireAdmin, async (req, res) => {
-  try {
-    const [rows] = await db.query(`
-      SELECT
-        e.*,
-        COALESCE(reg.registered_count, 0) AS registered_count,
-        COALESCE(reg.waitlist_count, 0) AS waitlist_count,
-        COALESCE(reg.checked_in_count, 0) AS checked_in_count,
-        COALESCE(rev.avg_rating, 0) AS avg_rating,
-        COALESCE(rev.review_count, 0) AS review_count
-      FROM events e
-      LEFT JOIN (
-        SELECT
-          event_id,
-          SUM(CASE WHEN status IS NULL OR status = 'confirmed' THEN 1 ELSE 0 END) AS registered_count,
-          SUM(CASE WHEN status = 'waitlisted' THEN 1 ELSE 0 END) AS waitlist_count,
-          SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) AS checked_in_count
-        FROM registrations
-        GROUP BY event_id
-      ) reg ON reg.event_id = e.event_id
-      LEFT JOIN (
-        SELECT event_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count
-        FROM reviews
-        GROUP BY event_id
-      ) rev ON rev.event_id = e.event_id
-      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
-      ORDER BY e.event_date ASC, e.event_id DESC
-    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
-    res.json(rows);
-  } catch (err) {
-    console.error("Admin events error:", err);
-    res.status(500).json({ error: "Failed to load workspace events." });
   }
 });
 

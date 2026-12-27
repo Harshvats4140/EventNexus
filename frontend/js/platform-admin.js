@@ -824,6 +824,22 @@
     $("platformClearCacheBtn")?.addEventListener("click", doClearCache);
     $("platformOverviewCacheClearBtn")?.addEventListener("click", doClearCache);
 
+    const themeBtn = $("platformThemeToggle");
+    if (themeBtn) {
+      const syncThemeIcon = () => {
+        const dark = document.documentElement.getAttribute("data-theme") === "dark";
+        themeBtn.textContent = dark ? "☀" : "☾";
+        themeBtn.title = dark ? "Switch to light mode" : "Switch to dark mode";
+      };
+      syncThemeIcon();
+      themeBtn.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("eventnexus_theme", next); } catch {}
+        syncThemeIcon();
+      });
+    }
+
     $("platformRevokeSessionsBtn")?.addEventListener("click", async () => {
       if (!window.confirm("Sign out EVERY active user and admin session across all devices right now?")) return;
       try {
