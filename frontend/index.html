@@ -24,7 +24,10 @@
       <nav class="nav-links" aria-label="Main navigation">
         <a href="index.html" class="nav-link active">Discover</a>
         <a href="#events-directory" class="nav-link">Events</a>
-        <a href="admin.html" class="nav-link">Organizer Console</a>
+        <a href="#gallery" class="nav-link">Photos</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+        <a href="#support" class="nav-link">Support</a>
+        <a href="admin.html" class="nav-link">Console</a>
       </nav>
 
       <div class="nav-actions">
@@ -45,9 +48,25 @@
           </svg>
           Console
         </a>
+        <button type="button" class="btn-icon mobile-nav-trigger" id="mobilePublicMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" x2="20" y1="6" y2="6"></line>
+            <line x1="4" x2="20" y1="12" y2="12"></line>
+            <line x1="4" x2="20" y1="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
+
+  <nav class="mobile-nav-drawer" id="mobilePublicNav" aria-label="Mobile navigation">
+    <a href="index.html">Discover</a>
+    <a href="#events-directory">Upcoming Events</a>
+    <a href="#gallery">Event Photos</a>
+    <a href="#faq">FAQ</a>
+    <a href="#support">Help &amp; Support</a>
+    <a href="admin.html">Organizer Console</a>
+  </nav>
 
   <!-- ================= HERO SECTION ================= -->
   <section class="hero hero-saas">
@@ -238,6 +257,285 @@
     </div>
   </main>
 
+  <!-- ================= PHOTO GALLERY / EVENT MOMENTS ================= -->
+  <section class="saas-band alt" id="gallery" aria-labelledby="galleryHeading">
+    <div class="container">
+      <div class="band-header">
+        <div>
+          <span class="section-kicker">COMMUNITY SHOWCASE</span>
+          <h2 id="galleryHeading">Moments captured across EventNexus.</h2>
+          <p>From packed campus keynotes and 24-hour hackathons to intimate builder workshops powered by Ascent Circle.</p>
+        </div>
+        <div class="filter-pills" id="galleryFilterPills" role="tablist" aria-label="Filter event photos">
+          <button type="button" class="filter-pill active" data-gallery-filter="all">All Photos</button>
+          <button type="button" class="filter-pill" data-gallery-filter="keynotes">Keynotes</button>
+          <button type="button" class="filter-pill" data-gallery-filter="hackathons">Hackathons</button>
+          <button type="button" class="filter-pill" data-gallery-filter="workshops">Workshops</button>
+          <button type="button" class="filter-pill" data-gallery-filter="venues">Venues</button>
+        </div>
+      </div>
+
+      <div class="gallery-bento" id="eventGalleryGrid">
+        <article class="gallery-tile featured" data-gallery-cat="keynotes" data-photo-idx="0" tabindex="0" role="button" aria-label="Open Product Keynote photo">
+          <img src="assets/photos/community-crowd.jpg" alt="Main stage product keynote presentation to packed auditorium" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Keynote Stage</span>
+            <div class="gallery-caption">
+              <h3>Ascent Flagship Tech Summit</h3>
+              <p>Live product demos &amp; engineering keynotes with 400+ verified QR pass holders.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="gallery-tile tall" data-gallery-cat="hackathons" data-photo-idx="1" tabindex="0" role="button" aria-label="Open Hackathon photo">
+          <img src="assets/photos/hackathon-builders.jpg" alt="Developers and students collaborating in a modern hackathon hall" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Hackathon</span>
+            <div class="gallery-caption">
+              <h3>HackNexus 24-Hour Buildathon</h3>
+              <p>Squads formed via team invite codes shipping prototypes overnight.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="gallery-tile" data-gallery-cat="workshops" data-photo-idx="2" tabindex="0" role="button" aria-label="Open Workshop photo">
+          <img src="assets/photos/workshop-design.jpg" alt="Hands-on coding and product design mentorship workshop" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Hands-On Lab</span>
+            <div class="gallery-caption">
+              <h3>Builder &amp; Design Labs</h3>
+              <p>Small-cohort mentorship with instant attendance certificates.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="gallery-tile" data-gallery-cat="keynotes" data-photo-idx="3" tabindex="0" role="button" aria-label="Open Speaker Q&A photo">
+          <img src="assets/photos/panel-speakers.jpg" alt="Stage microphone prepared for live speaker Q&A session" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Live Q&amp;A</span>
+            <div class="gallery-caption">
+              <h3>Interactive Polls &amp; Q&amp;A</h3>
+              <p>Audience-upvoted questions answered live from the stage.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="gallery-tile" data-gallery-cat="venues" data-photo-idx="4" tabindex="0" role="button" aria-label="Open Conference Venue photo">
+          <img src="assets/photos/networking-mixer.jpg" alt="Modern circular conference hall ready for roundtable networking" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Venue Ops</span>
+            <div class="gallery-caption">
+              <h3>Roundtable &amp; Mixer Halls</h3>
+              <p>Printable 6-up QR lanyard badges &amp; sub-second check-in.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="gallery-tile featured" style="grid-column: span 12; min-height: 230px;" data-gallery-cat="venues" data-photo-idx="5" tabindex="0" role="button" aria-label="Open Summit Audience photo">
+          <img src="assets/photos/summit-keynote.jpg" alt="Engaged conference audience watching evening summit presentation" loading="lazy">
+          <div class="gallery-scrim">
+            <span class="gallery-tag">Community</span>
+            <div class="gallery-caption">
+              <h3>Built for Campuses, Clubs &amp; Developer Communities</h3>
+              <p>Multi-club portals, FIFO waitlist auto-promotion, and real-time analytics — Powered by Ascent Circle.</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHOTO LIGHTBOX MODAL -->
+  <div class="lightbox-backdrop" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+    <div class="lightbox-frame">
+      <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="Close photo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+      </button>
+      <button type="button" class="lightbox-nav lightbox-prev" id="lightboxPrevBtn" aria-label="Previous photo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <img src="" alt="" class="lightbox-img" id="lightboxImg">
+      <button type="button" class="lightbox-nav lightbox-next" id="lightboxNextBtn" aria-label="Next photo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <div class="lightbox-bar">
+        <div>
+          <div id="lightboxTitle" style="font-size:15px; font-weight:700;">—</div>
+          <div id="lightboxDesc" style="font-size:12.5px; color:#94a3b8; margin-top:2px;">—</div>
+        </div>
+        <span id="lightboxCounter" class="mono" style="font-size:12px; color:#cbd5e1; white-space:nowrap;">1 / 6</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= INTERACTIVE FAQ SECTION ================= -->
+  <section class="saas-band" id="faq" aria-labelledby="faqHeading">
+    <div class="container">
+      <div class="faq-layout">
+        <div class="faq-intro-card">
+          <span class="section-kicker">FREQUENTLY ASKED QUESTIONS</span>
+          <h2 id="faqHeading" style="font-size:28px; font-weight:800; letter-spacing:-0.03em; margin:8px 0 10px;">Everything you need to know.</h2>
+          <p style="font-size:14px; color:var(--text-secondary); line-height:1.6; margin-bottom:18px;">
+            Quick answers about QR passes, payments, waitlists, hackathon teams, and organizer tools on EventNexus.
+          </p>
+          <div class="filter-pills" id="faqCategoryPills" style="margin-bottom:18px;">
+            <button type="button" class="filter-pill active" data-faq-cat="all">All</button>
+            <button type="button" class="filter-pill" data-faq-cat="attendees">Attendees</button>
+            <button type="button" class="filter-pill" data-faq-cat="organizers">Organizers</button>
+            <button type="button" class="filter-pill" data-faq-cat="payments">Payments</button>
+          </div>
+          <a href="#support" class="btn btn-primary btn-sm btn-full">Still have a question? Contact Support &rarr;</a>
+        </div>
+
+        <div class="faq-list" id="faqAccordion">
+          <div class="faq-item open" data-faq-group="attendees">
+            <button type="button" class="faq-trigger" aria-expanded="true">
+              <span>How do I access or cancel my Digital QR Pass after registering?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>Every registration instantly generates a private pass code (e.g., <code>EVR-...</code>) and scannable QR code. Click <strong>Find My Pass</strong> in the top navigation bar at any time to view your QR pass, download a Calendar (.ics) invite, claim your PDF Certificate, or self-cancel before check-in.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="attendees">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>What happens if an event reaches full capacity?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>Limited-seat events automatically switch to <strong>Waitlist Open</strong> once full. If a confirmed participant cancels or the organizer increases capacity, the earliest waitlisted attendee (strict FIFO order) is promoted to <strong>Confirmed</strong> automatically and notified via email.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="attendees">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How do Hackathon Teams and invite codes work?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>On team-enabled hackathons, choose <strong>Create Team</strong> during checkout to receive a shareable invite code (like <code>TM-8A12F3C4</code>). Your teammates simply select <strong>Join via Code</strong> when registering to automatically link under your team up to the configured max squad size.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="payments">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Which payment methods, promo codes, and invoices are supported?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>EventNexus supports online checkout via <strong>Razorpay</strong> (UPI, cards, netbanking), <strong>Stripe Checkout</strong>, a built-in sandbox mode for demos, and offline desk settlements (Cash / UPI / Bank Transfer). Promo codes apply instant percentage discounts, and every paid or free pass includes a downloadable <strong>PDF Tax Invoice / Receipt</strong>.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="organizers">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How can I create an organizer account and manage my own events?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>Click <strong>Sign In &rarr; Create Account</strong> in the top navbar (or inside the Organizer Console). You can join the flagship Ascent Circle workspace or create your own club portal, then immediately create events, configure multi-tier tickets, custom forms, live polls, and print 6-up QR lanyard badges. Forgot your password? Use the 6-digit OTP reset flow anytime.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="organizers">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Does QR check-in still work if venue Wi-Fi drops?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>Yes! EventNexus is an installable <strong>PWA</strong> with an offline check-in queue. If venue internet disconnects, scans are safely saved on the device and synced in bulk to MySQL automatically the moment connectivity returns. You can also assign <strong>Volunteer (Scanner-Only)</strong> roles for front-desk staff.</p></div></div>
+          </div>
+
+          <div class="faq-item" data-faq-group="attendees">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How do I download my Certificate of Participation?</span>
+              <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </button>
+            <div class="faq-body"><div class="faq-body-inner"><p>Once registered and confirmed, open <strong>Find My Pass</strong> with your pass code and click <strong>Certificate PDF</strong> to download a high-resolution, landscape-formatted certificate bearing your verification code and Ascent Circle seal.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HELP & SUPPORT HUB ================= -->
+  <section class="saas-band alt" id="support" aria-labelledby="supportHeading">
+    <div class="container">
+      <div class="band-header">
+        <div>
+          <span class="section-kicker">HELP &amp; SUPPORT</span>
+          <h2 id="supportHeading">Need a hand? Our team is here.</h2>
+          <p>Reach out for pass assistance, club workspace onboarding, custom hackathon setups, or technical support.</p>
+        </div>
+        <span class="badge badge-success"><span class="badge-dot"></span> Avg. response under 4 hours</span>
+      </div>
+
+      <div class="support-grid">
+        <div class="support-channels">
+          <div class="support-card">
+            <div class="support-card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            </div>
+            <div>
+              <h3>Direct Support Desk</h3>
+              <p>Email <a href="mailto:support@ascentcircle.io" style="color:var(--accent); font-weight:600;">support@ascentcircle.io</a> for urgent event-day check-in or billing questions.</p>
+            </div>
+          </div>
+
+          <div class="support-card">
+            <div class="support-card-icon" style="background:var(--success-soft); color:var(--success);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            </div>
+            <div>
+              <h3>Live Platform Status</h3>
+              <p>99.9% uptime with real-time MySQL health checks, offline PWA check-in sync, and automated backups. <a href="/api/health" target="_blank" rel="noopener" style="color:var(--accent); font-weight:600;">Inspect /api/health &nearr;</a></p>
+            </div>
+          </div>
+
+          <div class="support-card">
+            <div class="support-card-icon" style="background:rgba(14,165,233,0.12); color:#0284c7;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <h3>Campus &amp; Club Onboarding</h3>
+              <p>Hosting a college fest, summit, or hackathon? Launch a dedicated branded workspace (<code>/c/your-club</code>) in minutes.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card">
+          <h3 style="font-size:17px; font-weight:700; margin-bottom:4px;">Send a Support Request</h3>
+          <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">Every ticket is logged with a tracking ID (<code>SUP-XXXXXX</code>) for fast resolution.</p>
+
+          <form id="supportTicketForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="supName">Your Name <span class="req">*</span></label>
+                <input type="text" id="supName" class="input-control" placeholder="Aarav Sharma" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="supEmail">Email Address <span class="req">*</span></label>
+                <input type="email" id="supEmail" class="input-control" placeholder="you@university.edu" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="supCategory">Topic</label>
+                <select id="supCategory" class="select-control" style="width:100%;">
+                  <option value="Ticketing & QR Pass">Ticketing &amp; QR Pass</option>
+                  <option value="Payments & Invoices">Payments &amp; Invoices</option>
+                  <option value="Organizer Console">Organizer Console &amp; Access</option>
+                  <option value="Campus Partnership">Club / Campus Onboarding</option>
+                  <option value="Bug Report">Technical Issue / Bug</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="supRef">Pass Code / Event <span class="form-hint">(Optional)</span></label>
+                <input type="text" id="supRef" class="input-control mono" placeholder="EVR-... or Event Name">
+              </div>
+              <div class="form-group full">
+                <label class="form-label" for="supMessage">How can we help? <span class="req">*</span></label>
+                <textarea id="supMessage" class="textarea-control" rows="3" placeholder="Share details so we can assist you quickly..." required minlength="10"></textarea>
+              </div>
+            </div>
+            <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary" id="supSubmitBtn">Submit Support Ticket</button>
+            </div>
+            <div id="supportFormMsg" class="form-alert" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= FIND MY PASS MODAL (WITH SELF-SERVICE CANCEL) ================= -->
   <div class="modal-backdrop" id="passLookupModal" role="dialog" aria-modal="true" aria-labelledby="passLookupTitle">
     <div class="modal-dialog modal-lg">
@@ -268,21 +566,61 @@
     </div>
   </div>
 
-  <!-- ================= FOOTER ================= -->
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div style="display:flex; align-items:center; gap:12px;">
-        <span class="brand brand-footer-lockup">
-          <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
-        </span>
-        <span>Event operations for campuses &amp; communities &bull; Powered by <strong>Ascent Circle</strong></span>
+  <!-- ================= MULTI-COLUMN SAAS FOOTER ================= -->
+  <footer class="site-footer saas-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a href="index.html" class="brand brand-footer-lockup" style="margin-bottom:12px;">
+            <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
+          </a>
+          <p style="font-size:13.5px; color:var(--text-secondary); line-height:1.6; max-width:300px; margin-bottom:14px;">
+            Full-stack event operations, multi-tier ticketing, QR check-in, live engagement, and attendee CRM — built for campuses and communities.
+          </p>
+          <span id="apiStatusBadge" class="badge badge-neutral">
+            <span class="badge-dot"></span> Connecting...
+          </span>
+        </div>
+
+        <div class="footer-col">
+          <h4>Platform</h4>
+          <div class="footer-link-list">
+            <a href="index.html">Discover Events</a>
+            <a href="#events-directory">Live Directory</a>
+            <a href="#gallery">Event Photos</a>
+            <button type="button" onclick="document.getElementById('openPassLookupBtn')?.click()">Find My Pass</button>
+            <a href="admin.html">Organizer Console</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4>Resources &amp; Help</h4>
+          <div class="footer-link-list">
+            <a href="#faq">Frequently Asked Questions</a>
+            <a href="#support">Help &amp; Support Desk</a>
+            <button type="button" onclick="window.openPortalAuthModal && window.openPortalAuthModal('signup')">Create Organizer Account</button>
+            <a href="/api/health" target="_blank" rel="noopener">API System Status</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4>Event Alerts</h4>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.55;">Get notified when flagship Ascent Circle summits, workshops &amp; hackathons open.</p>
+          <form class="footer-newsletter-form" id="footerNewsletterForm">
+            <input type="email" id="footerNewsletterEmail" class="input-control" placeholder="you@university.edu" required aria-label="Email for event alerts">
+            <button type="submit" class="btn btn-primary btn-sm" id="footerNewsletterBtn">Subscribe</button>
+          </form>
+          <div id="footerNewsletterMsg" class="form-alert" style="margin-top:8px;" role="status"></div>
+        </div>
       </div>
 
-      <div class="footer-links">
-        <span id="apiStatusBadge" class="badge badge-neutral">
-          <span class="badge-dot"></span> Connecting...
-        </span>
-        <a href="admin.html">Organizer Console</a>
+      <div class="footer-bottom">
+        <span>&copy; 2026 <strong>EventNexus</strong> &bull; Powered by <strong style="color:var(--text-primary);">Ascent Circle</strong>. All rights reserved.</span>
+        <div style="display:flex; gap:16px; align-items:center;">
+          <a href="#faq">FAQ</a>
+          <a href="#support">Support</a>
+          <a href="admin.html">Organizer Console</a>
+        </div>
       </div>
     </div>
   </footer>

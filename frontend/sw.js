@@ -1,4 +1,4 @@
-const CACHE_NAME = "eventnexus-shell-v7";
+const CACHE_NAME = "eventnexus-shell-v8";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -15,6 +15,12 @@ const SHELL_ASSETS = [
   "/brand-mark.svg",
   "/eventnexus-logo.png",
   "/eventnexus-logo-light.png",
+  "/assets/photos/community-crowd.jpg",
+  "/assets/photos/hackathon-builders.jpg",
+  "/assets/photos/workshop-design.jpg",
+  "/assets/photos/panel-speakers.jpg",
+  "/assets/photos/networking-mixer.jpg",
+  "/assets/photos/summit-keynote.jpg",
   "/manifest.json"
 ];
 

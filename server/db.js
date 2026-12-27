@@ -245,6 +245,11 @@ async function ensureSchemaUpgrades() {
       tagline VARCHAR(200) DEFAULT NULL,
       accent_color VARCHAR(20) NOT NULL DEFAULT '#4f46e5',
       logo_url VARCHAR(500) DEFAULT NULL,
+      logo_data MEDIUMBLOB DEFAULT NULL,
+      logo_mime VARCHAR(32) DEFAULT NULL,
+      custom_domain VARCHAR(253) DEFAULT NULL,
+      custom_domain_verified TINYINT(1) NOT NULL DEFAULT 0,
+      custom_domain_token VARCHAR(64) DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS staff_users (
@@ -257,6 +262,26 @@ async function ensureSchemaUpgrades() {
       active TINYINT(1) NOT NULL DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS workspace_invitations (
+      invitation_id INT AUTO_INCREMENT PRIMARY KEY,
+      club_id INT NOT NULL,
+      invited_by INT NOT NULL,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(120) NOT NULL,
+      role ENUM('volunteer') NOT NULL DEFAULT 'volunteer',
+      token_hash CHAR(64) NOT NULL,
+      status ENUM('pending','accepted','revoked','expired') NOT NULL DEFAULT 'pending',
+      delivery_status ENUM('not_configured','sent','failed') NOT NULL DEFAULT 'not_configured',
+      delivery_error VARCHAR(300) DEFAULT NULL,
+      expires_at DATETIME NOT NULL,
+      accepted_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_workspace_invites_club_status (club_id, status, expires_at),
+      INDEX idx_workspace_invites_email (email, status),
+      UNIQUE KEY uq_workspace_invites_token_hash (token_hash),
+      FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE CASCADE,
+      FOREIGN KEY (invited_by) REFERENCES staff_users(staff_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS ticket_tiers (
       tier_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -342,10 +367,33 @@ async function ensureSchemaUpgrades() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_password_resets_email (email, used, expires_at),
       FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS support_tickets (
+      ticket_id INT AUTO_INCREMENT PRIMARY KEY,
+      ticket_ref VARCHAR(24) NOT NULL UNIQUE,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(120) NOT NULL,
+      category VARCHAR(60) NOT NULL DEFAULT 'General',
+      reference_code VARCHAR(64) DEFAULT NULL,
+      message TEXT NOT NULL,
+      status ENUM('open','in_progress','resolved') NOT NULL DEFAULT 'open',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_support_status_created (status, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+      subscriber_id INT AUTO_INCREMENT PRIMARY KEY,
+      email VARCHAR(120) NOT NULL UNIQUE,
+      source VARCHAR(40) NOT NULL DEFAULT 'footer',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
   ];
 
   const migrations = [
+    { table: "clubs", column: "logo_data", ddl: "ALTER TABLE clubs ADD COLUMN logo_data MEDIUMBLOB DEFAULT NULL AFTER logo_url" },
+    { table: "clubs", column: "logo_mime", ddl: "ALTER TABLE clubs ADD COLUMN logo_mime VARCHAR(32) DEFAULT NULL AFTER logo_data" },
+    { table: "clubs", column: "custom_domain", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain VARCHAR(253) DEFAULT NULL AFTER logo_mime" },
+    { table: "clubs", column: "custom_domain_verified", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER custom_domain" },
+    { table: "clubs", column: "custom_domain_token", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_token VARCHAR(64) DEFAULT NULL AFTER custom_domain_verified" },
     { table: "events", column: "event_time", ddl: "ALTER TABLE events ADD COLUMN event_time VARCHAR(20) NOT NULL DEFAULT '10:00' AFTER event_date" },
     { table: "events", column: "category", ddl: "ALTER TABLE events ADD COLUMN category VARCHAR(60) NOT NULL DEFAULT 'General' AFTER location" },
     { table: "events", column: "cover_url", ddl: "ALTER TABLE events ADD COLUMN cover_url VARCHAR(500) DEFAULT NULL AFTER category" },

@@ -800,6 +800,149 @@
 
   window.loadProgramEnterpriseExtras = loadProgramEnterpriseExtras;
 
+  function formatWorkspaceMoney(value) {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(value || 0));
+  }
+
+  function renderWorkspaceLogo(url) {
+    const preview = document.getElementById("workspaceLogoPreview");
+    const empty = document.getElementById("workspaceLogoPreviewEmpty");
+    const remove = document.getElementById("removeWorkspaceLogoBtn");
+    if (!preview || !empty || !remove) return;
+    if (url) {
+      preview.src = url;
+      preview.hidden = false;
+      empty.hidden = true;
+      remove.hidden = !url.startsWith("/api/workspace-logo/");
+    } else {
+      preview.removeAttribute("src");
+      preview.hidden = true;
+      empty.hidden = false;
+      remove.hidden = true;
+    }
+  }
+
+  function renderWorkspaceSetup(workspace) {
+    const root = document.getElementById("workspaceSetupChecklist");
+    if (!root) return;
+    const steps = [
+      { label: "Name your workspace", detail: "Give your events a clear community identity.", done: Boolean(workspace.name), action: "profile" },
+      { label: "Add your brand", detail: "Add a tagline, logo, or accent color.", done: Boolean(workspace.tagline || workspace.logo_url), action: "profile" },
+      { label: "Publish your first event", detail: "Create an event to make your portal useful.", done: Number(workspace.event_count) > 0, action: "event" },
+      { label: "Bring in your team", detail: "Invite a teammate to help run event day.", done: Number(workspace.team_count) > 0, action: "team" }
+    ];
+    const complete = steps.filter((step) => step.done).length;
+    document.getElementById("workspaceSetupProgress").textContent = `${complete} of ${steps.length} complete`;
+    document.getElementById("workspaceSetupSummary").textContent = complete === steps.length ? "You’re set. Your workspace is ready to grow." : "A few quick steps will get your event workspace ready.";
+    root.innerHTML = steps.map((step) => `
+      <div class="workspace-setup-row ${step.done ? "is-complete" : ""}">
+        <span class="workspace-setup-mark" aria-hidden="true">${step.done ? "✓" : ""}</span>
+        <div><strong>${escapeHtml(step.label)}</strong><small>${escapeHtml(step.detail)}</small></div>
+        ${step.done ? `<span class="workspace-setup-done">Done</span>` : `<button type="button" class="btn btn-ghost btn-sm" data-workspace-setup-action="${step.action}">Set up</button>`}
+      </div>`).join("");
+    root.querySelectorAll("[data-workspace-setup-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.workspaceSetupAction === "event") {
+          window.switchAdminView?.("events");
+          setTimeout(() => document.querySelector("[data-open-create-event]")?.click(), 80);
+        } else if (button.dataset.workspaceSetupAction === "team") {
+          document.getElementById("workspaceInviteNameInput")?.focus();
+        } else {
+          document.getElementById("workspaceNameInput")?.focus();
+        }
+      });
+    });
+  }
+
+  async function loadWorkspaceTeam() {
+    const list = document.getElementById("workspaceTeamList");
+    if (!list) return;
+    const res = await adminFetch("/workspace/team").catch(() => null);
+    if (!res?.ok) {
+      list.innerHTML = `<p class="workspace-empty">Could not load team access. Refresh and try again.</p>`;
+      return;
+    }
+    const data = await res.json();
+    const members = Array.isArray(data.members) ? data.members : [];
+    const invitations = Array.isArray(data.invitations) ? data.invitations : [];
+    const countLabel = document.getElementById("workspaceTeamCountLabel");
+    if (countLabel) countLabel.textContent = `${members.length} ${members.length === 1 ? "person" : "people"}`;
+    const memberRows = members.map((member) => `
+      <div class="workspace-team-row">
+        <span class="workspace-team-avatar" aria-hidden="true">${escapeHtml(String(member.name || "?").trim().slice(0, 1).toUpperCase())}</span>
+        <div class="workspace-team-person"><strong>${escapeHtml(member.name)}</strong><small>${escapeHtml(member.email)} · ${escapeHtml(member.role === "organizer" ? "Workspace owner" : "Event volunteer")}</small></div>
+        <span class="workspace-member-state ${member.active ? "active" : "inactive"}">${member.active ? "Active" : "Access paused"}</span>
+        ${member.role === "volunteer" ? `<button type="button" class="btn btn-ghost btn-sm" data-team-toggle="${Number(member.staff_id)}">${member.active ? "Pause" : "Restore"}</button>` : ""}
+      </div>`).join("");
+    const inviteRows = invitations.map((invite) => {
+      const status = invite.display_status || invite.status;
+      const delivery = invite.delivery_status === "failed" ? "Delivery failed" : invite.delivery_status === "sent" ? "Email sent" : "Email not configured";
+      const resend = status === "pending" ? `<button type="button" class="btn btn-ghost btn-sm" data-invite-resend="${Number(invite.invitation_id)}">Resend</button>` : "";
+      const revoke = status === "pending" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-invite-revoke="${Number(invite.invitation_id)}">Revoke</button>` : "";
+      return `<div class="workspace-team-row workspace-invite-row"><span class="workspace-team-avatar pending" aria-hidden="true">✉</span><div class="workspace-team-person"><strong>${escapeHtml(invite.name)}</strong><small>${escapeHtml(invite.email)} · ${escapeHtml(delivery)}${invite.delivery_error ? ` · ${escapeHtml(invite.delivery_error)}` : ""}</small></div><span class="workspace-member-state ${status === "pending" ? "pending" : "inactive"}">${escapeHtml(status)}</span>${resend}${revoke}</div>`;
+    }).join("");
+    list.innerHTML = `${memberRows || `<p class="workspace-empty">No teammates yet. Send an invitation to add event-day help.</p>`}${inviteRows}`;
+  }
+
+  async function loadWorkspaceAnalytics(days = 30) {
+    const chart = document.getElementById("workspaceAnalyticsChart");
+    if (!chart) return;
+    chart.innerHTML = `<p class="workspace-empty">Loading performance data…</p>`;
+    const res = await adminFetch(`/workspace/analytics?days=${encodeURIComponent(days)}`).catch(() => null);
+    if (!res?.ok) {
+      chart.innerHTML = `<p class="workspace-empty">Could not load performance data. Refresh and try again.</p>`;
+      return;
+    }
+    const data = await res.json();
+    const summary = data.summary || {};
+    document.getElementById("workspaceAnalyticsKpis").innerHTML = `
+      <div>Registrations<strong>${Number(summary.registrations || 0).toLocaleString("en-IN")}</strong></div>
+      <div>Check-ins<strong>${Number(summary.checked_in || 0).toLocaleString("en-IN")}</strong></div>
+      <div>Ticket revenue<strong>${formatWorkspaceMoney(summary.revenue)}</strong></div>`;
+    const trend = Array.isArray(data.trend) ? data.trend : [];
+    if (!trend.length) chart.innerHTML = `<p class="workspace-empty">No registrations in this period yet. Share your event portal to get started.</p>`;
+    else {
+      const peak = Math.max(1, ...trend.map((row) => Number(row.registrations || 0)));
+      chart.innerHTML = `<div class="workspace-bars" role="img" aria-label="Daily registrations over the last ${Number(data.days)} days">${trend.map((row) => {
+        const amount = Number(row.registrations || 0);
+        const height = Math.max(amount ? 8 : 3, Math.round((amount / peak) * 100));
+        const date = new Date(`${String(row.day).slice(0, 10)}T12:00:00`);
+        return `<div class="workspace-bar-item" title="${escapeHtml(date.toLocaleDateString())}: ${amount} registrations"><span class="workspace-bar-value">${amount}</span><i style="height:${height}%"></i><small>${escapeHtml(date.toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</small></div>`;
+      }).join("")}</div>`;
+    }
+    const eventRows = Array.isArray(data.events) ? data.events : [];
+    document.getElementById("workspaceAnalyticsEvents").innerHTML = eventRows.length
+      ? `<div class="workspace-analytics-table-wrap"><table class="workspace-analytics-table"><thead><tr><th>Event</th><th>Registrations</th><th>Checked in</th><th>Revenue</th></tr></thead><tbody>${eventRows.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong><small>${escapeHtml(String(event.event_date || "").slice(0, 10))}</small></td><td>${Number(event.registrations || 0).toLocaleString("en-IN")}</td><td>${Number(event.checked_in || 0).toLocaleString("en-IN")}</td><td>${formatWorkspaceMoney(event.revenue)}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="workspace-empty">Create an event to see performance here.</p>`;
+  }
+
+  function renderWorkspaceDomain(workspace) {
+    const input = document.getElementById("workspaceDomainInput");
+    const status = document.getElementById("workspaceDomainStatus");
+    const instructions = document.getElementById("workspaceDomainInstructions");
+    const verify = document.getElementById("verifyWorkspaceDomainBtn");
+    if (!input || !status || !instructions || !verify) return;
+    input.value = workspace.custom_domain || "";
+    if (!workspace.custom_domain) {
+      status.textContent = "No custom domain connected.";
+      instructions.hidden = true;
+      verify.hidden = true;
+      return;
+    }
+    status.textContent = workspace.custom_domain_verified ? `${workspace.custom_domain} is verified and active.` : `${workspace.custom_domain} is waiting for DNS verification.`;
+    instructions.hidden = Boolean(workspace.custom_domain_verified);
+    verify.hidden = Boolean(workspace.custom_domain_verified);
+    if (!workspace.custom_domain_verified) instructions.innerHTML = `<strong>Add this DNS TXT record:</strong><div><span>Host</span><code>_eventnexus-verify.${escapeHtml(workspace.custom_domain)}</code></div><div><span>Value</span><code id="workspaceDomainTokenValue">Requesting verification value…</code></div><p>After saving the DNS record, wait for it to publish, then verify it here.</p>`;
+    if (!workspace.custom_domain_verified) {
+      adminFetch("/workspace/domain-token").then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        const token = document.getElementById("workspaceDomainTokenValue");
+        if (token && data.txt_value) token.textContent = data.txt_value;
+      }).catch(() => {});
+    }
+  }
+
   async function loadWorkspaceSettings() {
     const nameInput = document.getElementById("workspaceNameInput");
     if (!nameInput) return;
@@ -818,8 +961,12 @@
     document.getElementById("openWorkspaceUrlBtn").href = publicUrl;
     document.getElementById("workspaceEventCount").textContent = workspace.event_count ?? 0;
     document.getElementById("workspaceTeamCount").textContent = workspace.team_count ?? 0;
+    renderWorkspaceLogo(workspace.logo_url || "");
+    renderWorkspaceSetup(workspace);
+    renderWorkspaceDomain(workspace);
     const state = document.getElementById("workspaceSaveState");
     if (state) state.textContent = `Workspace created ${new Date(workspace.created_at).toLocaleDateString()}`;
+    await Promise.all([loadWorkspaceTeam(), loadWorkspaceAnalytics(document.getElementById("workspaceAnalyticsDays")?.value || 30)]);
   }
 
   async function refreshEnterpriseAdminData() {

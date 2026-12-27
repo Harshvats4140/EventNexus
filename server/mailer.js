@@ -223,6 +223,30 @@ async function sendWelcomeOrganizer({ name, email }) {
   return true;
 }
 
+async function sendWorkspaceInvite({ name, inviterName, workspaceName, email, inviteUrl, expiresAt }) {
+  if (!isConfigured()) return false;
+  const safeName = name || "there";
+  const subject = `You're invited to ${workspaceName} on EventNexus`;
+  const text = [
+    `Hello ${safeName},`,
+    `${inviterName} invited you to join ${workspaceName} as an event team member.`,
+    `Accept the invitation and choose a password: ${inviteUrl}`,
+    `This one-time link expires ${expiresAt}.`,
+    "If you were not expecting this invitation, you can ignore this email.",
+    "EventNexus â€¢ Powered by Ascent Circle"
+  ].join("\n\n");
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;">
+      <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 10px;">EventNexus â€¢ Powered by Ascent Circle</p>
+      <h2 style="margin:0 0 12px;color:#101828;">Join ${escapeHtml(workspaceName)}</h2>
+      <p style="color:#475467;line-height:1.6;">Hello ${escapeHtml(safeName)}, ${escapeHtml(inviterName)} invited you to join the event team for <strong>${escapeHtml(workspaceName)}</strong>.</p>
+      <p style="margin:24px 0;"><a href="${escapeHtml(inviteUrl)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700;">Accept invitation</a></p>
+      <p style="color:#667085;font-size:13px;">This one-time link expires ${escapeHtml(expiresAt)}. If you were not expecting this invitation, you can ignore this email.</p>
+    </div>`;
+  await transporter.sendMail({ from: emailFrom, to: email, subject, text, html });
+  return true;
+}
+
 module.exports = {
   isConfigured,
   sendRegistrationConfirmation,
@@ -232,5 +256,6 @@ module.exports = {
   sendEventReminder,
   sendPostEventFollowup,
   sendPasswordResetCode,
-  sendWelcomeOrganizer
+  sendWelcomeOrganizer,
+  sendWorkspaceInvite
 };

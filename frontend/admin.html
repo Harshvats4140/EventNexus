@@ -1310,62 +1310,56 @@
 
         <!-- ================= WORKSPACE SETTINGS ================= -->
         <section class="admin-view" id="view-workspace">
-          <div class="dashboard-grid">
+          <div class="workspace-welcome panel-card">
+            <div class="workspace-welcome-copy"><span class="section-kicker">YOUR EVENTNEXUS WORKSPACE</span><h2>Make this space yours.</h2><p>Finish setup, bring your team in, and share your branded event portal.</p></div>
+            <div class="workspace-plan-pill"><span class="workspace-plan-dot"></span><div><small>WORKSPACE PLAN</small><strong>Free forever</strong></div></div>
+          </div>
+
+          <div class="panel-card workspace-onboarding-card">
+            <div class="panel-header"><div><h2 class="panel-title">Workspace setup</h2><div class="panel-subtitle" id="workspaceSetupSummary">Your setup checklist will appear here.</div></div><strong id="workspaceSetupProgress" class="workspace-progress-label">0 of 4 complete</strong></div>
+            <div class="panel-body"><div id="workspaceSetupChecklist" class="workspace-setup-checklist"></div></div>
+          </div>
+
+          <div class="dashboard-grid workspace-cards-grid">
             <div class="panel-card">
-              <div class="panel-header">
-                <div>
-                  <h2 class="panel-title">Workspace profile</h2>
-                  <div class="panel-subtitle">Set the name and look attendees see on your public event portal.</div>
-                </div>
-              </div>
+              <div class="panel-header"><div><h2 class="panel-title">Workspace profile</h2><div class="panel-subtitle">Set the name and look attendees see on your portal.</div></div></div>
               <div class="panel-body">
                 <form id="workspaceForm">
                   <div class="form-grid">
-                    <div class="form-group full">
-                      <label class="form-label" for="workspaceNameInput">Workspace name</label>
-                      <input type="text" id="workspaceNameInput" class="input-control" minlength="2" maxlength="120" required>
-                    </div>
-                    <div class="form-group full">
-                      <label class="form-label" for="workspaceTaglineInput">Public tagline <span class="form-hint">(Optional)</span></label>
-                      <input type="text" id="workspaceTaglineInput" class="input-control" maxlength="200" placeholder="What your community brings people together around">
-                    </div>
-                    <div class="form-group full">
-                      <label class="form-label" for="workspaceLogoInput">Logo image URL <span class="form-hint">(Optional, HTTPS)</span></label>
-                      <input type="url" id="workspaceLogoInput" class="input-control" maxlength="500" placeholder="https://your-site.edu/logo.png">
-                    </div>
-                    <div class="form-group">
-                      <label class="form-label" for="workspaceColorInput">Brand accent</label>
-                      <input type="color" id="workspaceColorInput" class="input-control" value="#4f46e5" style="height:42px; padding:4px;">
-                    </div>
+                    <div class="form-group full"><label class="form-label" for="workspaceNameInput">Workspace name</label><input type="text" id="workspaceNameInput" class="input-control" minlength="2" maxlength="120" required></div>
+                    <div class="form-group full"><label class="form-label" for="workspaceTaglineInput">Public tagline <span class="form-hint">(Optional)</span></label><input type="text" id="workspaceTaglineInput" class="input-control" maxlength="200" placeholder="What your community brings people together around"></div>
+                    <div class="form-group full"><label class="form-label" for="workspaceLogoInput">Logo image URL <span class="form-hint">(Optional, HTTPS)</span></label><input type="url" id="workspaceLogoInput" class="input-control" maxlength="500" placeholder="https://your-site.edu/logo.png"></div>
+                    <div class="form-group full"><label class="form-label" for="workspaceLogoFile">Or upload a logo <span class="form-hint">(PNG, JPEG, WebP up to 1 MB)</span></label><input type="file" id="workspaceLogoFile" class="input-control" accept="image/png,image/jpeg,image/webp"><div class="workspace-logo-preview-wrap"><img id="workspaceLogoPreview" alt="Workspace logo preview" hidden><span id="workspaceLogoPreviewEmpty">Your logo preview appears here</span></div><button type="button" id="removeWorkspaceLogoBtn" class="btn btn-secondary btn-sm" hidden>Remove uploaded logo</button></div>
+                    <div class="form-group"><label class="form-label" for="workspaceColorInput">Brand accent</label><input type="color" id="workspaceColorInput" class="input-control" value="#4f46e5" style="height:42px;padding:4px;"></div>
                   </div>
-                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px;">
-                    <button type="submit" class="btn btn-primary btn-sm" id="workspaceSaveBtn">Save workspace profile</button>
-                    <span id="workspaceSaveState" style="font-size:12.5px; color:var(--text-muted);"></span>
-                  </div>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;"><button type="submit" class="btn btn-primary btn-sm" id="workspaceSaveBtn">Save workspace profile</button><span id="workspaceSaveState" style="font-size:12.5px;color:var(--text-muted);"></span></div>
                   <div id="workspaceFormMsg" class="form-alert" role="status"></div>
                 </form>
               </div>
             </div>
 
             <div class="panel-card">
-              <div class="panel-header">
-                <div>
-                  <h2 class="panel-title">Your public portal</h2>
-                  <div class="panel-subtitle">Share this link so your community can discover your events.</div>
-                </div>
-              </div>
+              <div class="panel-header"><div><h2 class="panel-title">Your public portal</h2><div class="panel-subtitle">Share a branded home for your community’s events.</div></div></div>
               <div class="panel-body">
-                <div class="workspace-share-box">
-                  <span class="workspace-share-label">Workspace link</span>
-                  <code id="workspacePublicUrl">Loading workspace link...</code>
-                  <button type="button" class="btn btn-secondary btn-sm" id="copyWorkspaceUrlBtn">Copy link</button>
-                  <a class="btn btn-primary btn-sm" id="openWorkspaceUrlBtn" href="#" target="_blank" rel="noopener">Open portal</a>
-                </div>
-                <div class="workspace-summary-grid">
-                  <div><span>Events published</span><strong id="workspaceEventCount">—</strong></div>
-                  <div><span>Active teammates</span><strong id="workspaceTeamCount">—</strong></div>
-                </div>
+                <div class="workspace-share-box"><span class="workspace-share-label">Workspace link</span><code id="workspacePublicUrl">Loading workspace link...</code><button type="button" class="btn btn-secondary btn-sm" id="copyWorkspaceUrlBtn">Copy link</button><a class="btn btn-primary btn-sm" id="openWorkspaceUrlBtn" href="#" target="_blank" rel="noopener">Open portal</a></div>
+                <div class="workspace-summary-grid"><div><span>Events published</span><strong id="workspaceEventCount">—</strong></div><div><span>Active teammates</span><strong id="workspaceTeamCount">—</strong></div></div>
+                <div class="workspace-domain-section"><div><h3>Custom domain</h3><p>Connect a domain you own. You’ll add one DNS verification record first.</p></div><form id="workspaceDomainForm" class="workspace-domain-form"><label class="sr-only" for="workspaceDomainInput">Custom domain</label><input type="text" id="workspaceDomainInput" class="input-control" placeholder="events.yourclub.org" autocomplete="url"><button type="submit" class="btn btn-secondary btn-sm" id="workspaceDomainSaveBtn">Save domain</button></form><div id="workspaceDomainStatus" class="workspace-domain-status"></div><div id="workspaceDomainInstructions" class="workspace-dns-instructions" hidden></div><button type="button" id="verifyWorkspaceDomainBtn" class="btn btn-primary btn-sm" hidden>Verify DNS record</button></div>
+                <div class="workspace-free-card"><span class="workspace-free-icon">✓</span><div><strong>Free forever. All features included.</strong><p>No workspace subscription charges or paid feature gates.</p></div></div>
+                <button type="button" id="exportWorkspaceBtn" class="btn btn-secondary btn-sm">Download workspace data</button><span id="workspaceExportState" class="workspace-export-state"></span>
               </div>
+            </div>
+
+            <div class="panel-card workspace-team-card">
+              <div class="panel-header"><div><h2 class="panel-title">Team access</h2><div class="panel-subtitle">Invite event volunteers with their own secure sign-in.</div></div><span class="workspace-card-count" id="workspaceTeamCountLabel">0 people</span></div>
+              <div class="panel-body">
+                <form id="workspaceInviteForm" class="workspace-invite-form"><div class="form-group"><label class="form-label" for="workspaceInviteNameInput">Name</label><input id="workspaceInviteNameInput" class="input-control" maxlength="100" required></div><div class="form-group"><label class="form-label" for="workspaceInviteEmailInput">Email</label><input id="workspaceInviteEmailInput" class="input-control" type="email" maxlength="120" required></div><button class="btn btn-primary btn-sm" type="submit" id="workspaceInviteSubmitBtn">Invite teammate</button></form>
+                <div id="workspaceTeamMsg" class="form-alert" role="status"></div><div id="workspaceTeamList" class="workspace-team-list"><div class="loading-shimmer" style="height:44px;"></div></div>
+              </div>
+            </div>
+
+            <div class="panel-card workspace-analytics-card">
+              <div class="panel-header"><div><h2 class="panel-title">Workspace performance</h2><div class="panel-subtitle">Registrations, attendance, and ticket revenue for your events.</div></div><label class="workspace-period-label" for="workspaceAnalyticsDays">Period<select id="workspaceAnalyticsDays" class="select-control"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
+              <div class="panel-body"><div id="workspaceAnalyticsKpis" class="workspace-analytics-kpis"><div>Registrations<strong>—</strong></div><div>Check-ins<strong>—</strong></div><div>Ticket revenue<strong>—</strong></div></div><div id="workspaceAnalyticsChart" class="workspace-analytics-chart"><p class="workspace-empty">Loading performance data…</p></div><div id="workspaceAnalyticsEvents" class="workspace-analytics-events"></div></div>
             </div>
           </div>
         </section>

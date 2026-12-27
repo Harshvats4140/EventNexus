@@ -1,5 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
+const dns = require("node:dns").promises;
 const { streamBadgesPdf, streamInvoicePdf } = require("./pdfReport");
 const { isSafeWebhookUrl, sendSingleWebhook, dispatchEventWebhooks } = require("./webhooks");
 const payments = require("./payments");
@@ -47,9 +48,52 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     return rows[0]?.event_id ?? null;
   };
 
+  function workspaceInviteUrl(req, token) {
+    return `${getPublicBaseUrl(req)}/invite?token=${encodeURIComponent(token)}`;
+  }
+
+  function validWorkspaceEmail(value) {
+    const email = String(value || "").trim().toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120 ? email : "";
+  }
+
   // =========================================================================
   // 1. MULTI-CLUB / WORKSPACES
   // =========================================================================
+  router.get("/workspace/by-host", async (req, res) => {
+    const host = String(req.hostname || "").toLowerCase().replace(/\.$/, "");
+    try {
+      const [rows] = await db.query(
+        `SELECT slug, name, tagline, accent_color,
+                CASE WHEN logo_data IS NOT NULL THEN CONCAT('/api/workspace-logo/', slug) ELSE logo_url END AS logo_url
+         FROM clubs WHERE custom_domain = ? AND custom_domain_verified = 1 LIMIT 1`,
+        [host]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "No verified workspace is connected to this domain." });
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.json(rows[0]);
+    } catch {
+      res.status(500).json({ error: "Could not resolve this workspace domain." });
+    }
+  });
+
+  router.get("/workspace-logo/:slug", async (req, res) => {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,64}$/.test(slug)) return res.status(404).end();
+    try {
+      const [rows] = await db.query("SELECT logo_data, logo_mime FROM clubs WHERE slug = ? LIMIT 1", [slug]);
+      const logo = rows[0];
+      if (!logo?.logo_data || !["image/png", "image/jpeg", "image/webp"].includes(logo.logo_mime)) return res.status(404).end();
+      res.setHeader("Content-Type", logo.logo_mime);
+      res.setHeader("Content-Length", logo.logo_data.length);
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.end(logo.logo_data);
+    } catch {
+      res.status(500).end();
+    }
+  });
+
   router.get("/clubs", async (req, res) => {
     try {
       const [rows] = await db.query(
@@ -119,9 +163,11 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
   router.get("/workspace", requireRole(["organizer"]), async (req, res) => {
     try {
       const [rows] = await db.query(
-        `SELECT c.club_id, c.slug, c.name, c.tagline, c.accent_color, c.logo_url, c.created_at,
+        `SELECT c.club_id, c.slug, c.name, c.tagline, c.accent_color,
+                CASE WHEN c.logo_data IS NOT NULL THEN CONCAT('/api/workspace-logo/', c.slug) ELSE c.logo_url END AS logo_url,
+                c.custom_domain, c.custom_domain_verified, c.created_at,
                 COUNT(DISTINCT e.event_id) AS event_count,
-                COUNT(DISTINCT s.staff_id) AS team_count
+                COUNT(DISTINCT CASE WHEN s.role = 'volunteer' THEN s.staff_id END) AS team_count
          FROM clubs c
          LEFT JOIN events e ON e.club_id = c.club_id
          LEFT JOIN staff_users s ON s.club_id = c.club_id AND s.active = 1
@@ -172,6 +218,333 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       res.json({ success: true, name, tagline: tagline || null, accent_color: accentColor, logo_url: logoUrl || null });
     } catch {
       res.status(500).json({ success: false, error: "Could not save workspace settings." });
+    }
+  });
+
+  router.put("/workspace/logo", requireRole(["organizer"]), express.raw({
+    type: ["image/png", "image/jpeg", "image/webp"],
+    limit: "1mb"
+  }), async (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const mime = String(req.headers["content-type"] || "").split(";")[0].toLowerCase();
+    const valid =
+      (mime === "image/png" && body.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+      (mime === "image/jpeg" && body.length > 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) ||
+      (mime === "image/webp" && body.length > 12 && body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP");
+    if (!valid || body.length > 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "Upload a PNG, JPEG, or WebP image up to 1 MB." });
+    }
+    try {
+      const [result] = await db.query("UPDATE clubs SET logo_data = ?, logo_mime = ?, logo_url = NULL WHERE club_id = ?", [body, mime, req.admin.club_id]);
+      if (result.affectedRows === 0) {
+        const [rows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+        if (!rows.length) return res.status(404).json({ success: false, error: "Workspace not found." });
+      }
+      const [workspaceRows] = await db.query("SELECT slug FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      logAudit("WORKSPACE_LOGO_UPDATED", "club", req.admin.club_id, `Uploaded ${mime} workspace logo`, req.admin.name);
+      res.json({ success: true, logo_url: `/api/workspace-logo/${encodeURIComponent(workspaceRows[0].slug)}` });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not save this workspace logo." });
+    }
+  });
+
+  router.delete("/workspace/logo", requireRole(["organizer"]), async (req, res) => {
+    try {
+      await db.query("UPDATE clubs SET logo_data = NULL, logo_mime = NULL WHERE club_id = ?", [req.admin.club_id]);
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not remove this workspace logo." });
+    }
+  });
+
+  router.patch("/workspace/domain", requireRole(["organizer"]), async (req, res) => {
+    const domain = String(req.body?.domain || "").trim().toLowerCase().replace(/\.$/, "");
+    if (domain && (domain.length > 253 || !/^(?=.{1,253}$)(?!-)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain))) {
+      return res.status(400).json({ success: false, error: "Enter a valid domain name without a protocol, path, or port." });
+    }
+    try {
+      if (domain) {
+        const appHost = new URL(process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get("host")}`).hostname.toLowerCase();
+        if (domain === appHost || domain.endsWith(`.${appHost}`)) return res.status(400).json({ success: false, error: "Choose a custom domain separate from the EventNexus hosting domain." });
+        const [dupe] = await db.query("SELECT club_id FROM clubs WHERE custom_domain = ? AND club_id <> ? LIMIT 1", [domain, req.admin.club_id]);
+        if (dupe.length) return res.status(409).json({ success: false, error: "That domain is already connected to another workspace." });
+      }
+      const token = domain ? crypto.randomBytes(18).toString("hex") : null;
+      await db.query(
+        "UPDATE clubs SET custom_domain = ?, custom_domain_verified = 0, custom_domain_token = ? WHERE club_id = ?",
+        [domain || null, token, req.admin.club_id]
+      );
+      logAudit("WORKSPACE_DOMAIN_UPDATED", "club", req.admin.club_id, domain ? `Started custom-domain verification for ${domain}` : "Removed custom domain", req.admin.name);
+      res.json({ success: true, domain: domain || null, verified: false, txt_host: domain ? `_eventnexus-verify.${domain}` : null, txt_value: domain ? `eventnexus-verification=${token}` : null });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message || "Could not configure this domain." });
+    }
+  });
+
+  router.get("/workspace/domain-token", requireRole(["organizer"]), async (req, res) => {
+    try {
+      const [rows] = await db.query("SELECT custom_domain, custom_domain_token FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      if (!rows[0]?.custom_domain || !rows[0]?.custom_domain_token) return res.status(404).json({ error: "No custom domain is waiting for verification." });
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ txt_host: `_eventnexus-verify.${rows[0].custom_domain}`, txt_value: `eventnexus-verification=${rows[0].custom_domain_token}` });
+    } catch {
+      res.status(500).json({ error: "Could not load the DNS verification record." });
+    }
+  });
+
+  router.post("/workspace/domain/verify", requireRole(["organizer"]), async (req, res) => {
+    try {
+      const [rows] = await db.query("SELECT custom_domain, custom_domain_token FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      const workspace = rows[0];
+      if (!workspace?.custom_domain || !workspace.custom_domain_token) return res.status(400).json({ success: false, error: "Add a custom domain first." });
+      const values = await dns.resolveTxt(`_eventnexus-verify.${workspace.custom_domain}`);
+      const expected = `eventnexus-verification=${workspace.custom_domain_token}`;
+      const verified = values.some((chunks) => chunks.join("") === expected);
+      if (!verified) return res.status(400).json({ success: false, error: "The verification TXT record was not found yet. DNS changes can take a few minutes." });
+      await db.query("UPDATE clubs SET custom_domain_verified = 1 WHERE club_id = ?", [req.admin.club_id]);
+      logAudit("WORKSPACE_DOMAIN_VERIFIED", "club", req.admin.club_id, `Verified ${workspace.custom_domain}`, req.admin.name);
+      res.json({ success: true, domain: workspace.custom_domain, verified: true });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.code === "ENOTFOUND" || err.code === "ENODATA" ? "The verification TXT record was not found yet." : "Could not verify this domain right now." });
+    }
+  });
+
+  router.get("/workspace/team", requireRole(["organizer"]), async (req, res) => {
+    try {
+      const [members] = await db.query(
+        `SELECT staff_id, name, email, role, active, created_at
+         FROM staff_users WHERE club_id = ? ORDER BY (role = 'organizer') DESC, created_at ASC`,
+        [req.admin.club_id]
+      );
+      const [invitations] = await db.query(
+        `SELECT invitation_id, name, email, role, status, delivery_status, delivery_error, expires_at, created_at,
+                CASE WHEN expires_at <= NOW() AND status = 'pending' THEN 'expired' ELSE status END AS display_status
+         FROM workspace_invitations WHERE club_id = ? AND status <> 'revoked' ORDER BY created_at DESC`,
+        [req.admin.club_id]
+      );
+      res.json({ members, invitations });
+    } catch {
+      res.status(500).json({ error: "Could not load workspace teammates." });
+    }
+  });
+
+  router.post("/workspace/invitations", requireRole(["organizer"]), async (req, res) => {
+    const name = String(req.body?.name || "").trim().slice(0, 100);
+    const email = validWorkspaceEmail(req.body?.email);
+    if (name.length < 2 || !email) return res.status(400).json({ success: false, error: "Enter a teammate name and valid email address." });
+    if (!mailer.isConfigured() && process.env.NODE_ENV === "production") {
+      return res.status(503).json({ success: false, error: "Email delivery is not configured. Set SMTP settings before inviting teammates." });
+    }
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    let invitationId;
+    try {
+      const [existing] = await db.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? LIMIT 1", [email]);
+      if (existing.length) return res.status(409).json({ success: false, error: "An EventNexus staff account already uses this email." });
+      const [pending] = await db.query(
+        "SELECT invitation_id FROM workspace_invitations WHERE club_id = ? AND LOWER(email) = ? AND status = 'pending' AND expires_at > NOW() LIMIT 1",
+        [req.admin.club_id, email]
+      );
+      if (pending.length) return res.status(409).json({ success: false, error: "A current invitation already exists for this email." });
+      const [result] = await db.query(
+        "INSERT INTO workspace_invitations (club_id, invited_by, name, email, role, token_hash, expires_at) VALUES (?, ?, ?, ?, 'volunteer', ?, ?)",
+        [req.admin.club_id, req.admin.staff_id, name, email, tokenHash, expiresAt]
+      );
+      invitationId = result.insertId;
+      const [rows] = await db.query("SELECT name FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      const inviteUrl = workspaceInviteUrl(req, token);
+      let sent = false;
+      try {
+        sent = await mailer.sendWorkspaceInvite({ name, inviterName: req.admin.name, workspaceName: rows[0]?.name || "your workspace", email, inviteUrl, expiresAt: expiresAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) });
+      } catch (err) {
+        await db.query("UPDATE workspace_invitations SET delivery_status = 'failed', delivery_error = ? WHERE invitation_id = ?", [String(err.message || "Email delivery failed").slice(0, 300), invitationId]);
+        return res.status(202).json({ success: true, invitation_id: invitationId, delivery_status: "failed", error: "The invitation is saved, but email delivery failed. Use Resend after checking SMTP." });
+      }
+      await db.query("UPDATE workspace_invitations SET delivery_status = ? WHERE invitation_id = ?", [sent ? "sent" : "not_configured", invitationId]);
+      logAudit("WORKSPACE_INVITE_CREATED", "staff_invitation", invitationId, `Invited ${email} as volunteer`, req.admin.name);
+      res.status(201).json({ success: true, invitation_id: invitationId, delivery_status: sent ? "sent" : "not_configured", ...(sent || process.env.NODE_ENV === "production" ? {} : { invite_url: inviteUrl }) });
+    } catch (err) {
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "An invitation already exists for this email." });
+      res.status(500).json({ success: false, error: "Could not create the teammate invitation." });
+    }
+  });
+
+  router.post("/workspace/invitations/:id/resend", requireRole(["organizer"]), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid invitation ID." });
+    if (!mailer.isConfigured()) return res.status(503).json({ success: false, error: "Configure SMTP before resending invitations." });
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    try {
+      const [rows] = await db.query(
+        `SELECT i.name, i.email, c.name AS workspace_name FROM workspace_invitations i
+         JOIN clubs c ON c.club_id = i.club_id
+         WHERE i.invitation_id = ? AND i.club_id = ? AND i.status = 'pending' LIMIT 1`,
+        [id, req.admin.club_id]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: "Pending invitation not found." });
+      await db.query("UPDATE workspace_invitations SET token_hash = ?, expires_at = ?, delivery_status = 'not_configured', delivery_error = NULL WHERE invitation_id = ?", [tokenHash, expiresAt, id]);
+      await mailer.sendWorkspaceInvite({ ...rows[0], inviterName: req.admin.name, inviteUrl: workspaceInviteUrl(req, token), expiresAt: expiresAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) });
+      await db.query("UPDATE workspace_invitations SET delivery_status = 'sent' WHERE invitation_id = ?", [id]);
+      res.json({ success: true, delivery_status: "sent" });
+    } catch (err) {
+      await db.query("UPDATE workspace_invitations SET delivery_status = 'failed', delivery_error = ? WHERE invitation_id = ? AND club_id = ?", [String(err.message || "Email delivery failed").slice(0, 300), id, req.admin.club_id]).catch(() => {});
+      res.status(502).json({ success: false, error: "Invitation email delivery failed. Check SMTP settings and retry." });
+    }
+  });
+
+  router.delete("/workspace/invitations/:id", requireRole(["organizer"]), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid invitation ID." });
+    try {
+      const [result] = await db.query("UPDATE workspace_invitations SET status = 'revoked', token_hash = SHA2(CONCAT(token_hash, UUID()), 256) WHERE invitation_id = ? AND club_id = ? AND status = 'pending'", [id, req.admin.club_id]);
+      if (!result.affectedRows) return res.status(404).json({ success: false, error: "Pending invitation not found." });
+      logAudit("WORKSPACE_INVITE_REVOKED", "staff_invitation", id, "Revoked pending teammate invitation", req.admin.name);
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not revoke this invitation." });
+    }
+  });
+
+  router.get("/workspace/invitations/preview", lookupLimiter, async (req, res) => {
+    const token = String(req.query.token || "").trim();
+    if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ error: "This invitation link is invalid." });
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    try {
+      const [rows] = await db.query(
+        `SELECT i.name, i.email, i.expires_at, c.name AS workspace_name
+         FROM workspace_invitations i JOIN clubs c ON c.club_id = i.club_id
+         WHERE i.token_hash = ? AND i.status = 'pending' AND i.expires_at > NOW() LIMIT 1`,
+        [tokenHash]
+      );
+      if (!rows.length) return res.status(410).json({ error: "This invitation has expired or was already used." });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(rows[0]);
+    } catch {
+      res.status(500).json({ error: "Could not load this invitation." });
+    }
+  });
+
+  router.patch("/workspace/team/:id/toggle", requireRole(["organizer"]), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id === Number(req.admin.staff_id)) return res.status(400).json({ success: false, error: "Choose a teammate account to update." });
+    try {
+      const [rows] = await db.query("SELECT active, role, email FROM staff_users WHERE staff_id = ? AND club_id = ? LIMIT 1", [id, req.admin.club_id]);
+      if (!rows.length || rows[0].role !== "volunteer") return res.status(404).json({ success: false, error: "Workspace teammate not found." });
+      const active = Number(rows[0].active) ? 0 : 1;
+      await db.query("UPDATE staff_users SET active = ? WHERE staff_id = ? AND club_id = ? AND role = 'volunteer'", [active, id, req.admin.club_id]);
+      logAudit("WORKSPACE_TEAM_ACCESS_CHANGED", "staff", id, `${rows[0].email} set ${active ? "active" : "disabled"}`, req.admin.name);
+      res.json({ success: true, active: Boolean(active) });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not update teammate access." });
+    }
+  });
+
+  router.post("/workspace/invitations/accept", async (req, res) => {
+    const token = String(req.body?.token || "").trim();
+    const password = String(req.body?.password || "");
+    if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ success: false, error: "This invitation link is invalid." });
+    if (password.length < 12 || password.length > 256) return res.status(400).json({ success: false, error: "Choose a password between 12 and 256 characters." });
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    let conn;
+    try {
+      conn = await db.getConnection();
+      await conn.beginTransaction();
+      const [rows] = await conn.query(
+        `SELECT invitation_id, club_id, name, email, status, expires_at FROM workspace_invitations
+         WHERE token_hash = ? LIMIT 1 FOR UPDATE`,
+        [tokenHash]
+      );
+      const invite = rows[0];
+      if (!invite || invite.status !== "pending" || new Date(invite.expires_at).getTime() <= Date.now()) {
+        await conn.rollback();
+        return res.status(410).json({ success: false, error: "This invitation has expired or was already used. Ask the workspace organizer for a new link." });
+      }
+      const [existing] = await conn.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? LIMIT 1", [invite.email.toLowerCase()]);
+      if (existing.length) {
+        await conn.rollback();
+        return res.status(409).json({ success: false, error: "An account already uses this invitation email. Sign in or ask the organizer to revoke the invite." });
+      }
+      const [created] = await conn.query(
+        "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'volunteer', ?, 1)",
+        [invite.name, invite.email, hashStaffPassword(password), invite.club_id]
+      );
+      await conn.query("UPDATE workspace_invitations SET status = 'accepted', accepted_at = NOW() WHERE invitation_id = ?", [invite.invitation_id]);
+      await conn.commit();
+      logAudit("WORKSPACE_INVITE_ACCEPTED", "staff", created.insertId, `${invite.email} joined workspace`, invite.email);
+      res.json({ success: true, email: invite.email, message: "Invitation accepted. Sign in to the Organizer Console with your new password." });
+    } catch (err) {
+      if (conn) await conn.rollback().catch(() => {});
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "An account already uses this invitation email." });
+      res.status(500).json({ success: false, error: "Could not accept this invitation right now." });
+    } finally {
+      conn?.release();
+    }
+  });
+
+  router.get("/workspace/analytics", requireRole(["organizer"]), async (req, res) => {
+    const allowedDays = new Set([7, 30, 90]);
+    const days = Number(req.query.days || 30);
+    if (!allowedDays.has(days)) return res.status(400).json({ error: "Choose a 7, 30, or 90 day reporting period." });
+    const periodSql = `DATE_SUB(NOW(), INTERVAL ${days} DAY)`;
+    try {
+      const [[summary]] = await db.query(
+        `SELECT COUNT(DISTINCT r.reg_id) AS registrations,
+                COUNT(DISTINCT CASE WHEN r.status = 'confirmed' THEN r.reg_id END) AS confirmed,
+                COUNT(DISTINCT CASE WHEN r.checked_in = 1 THEN r.reg_id END) AS checked_in,
+                COUNT(DISTINCT CASE WHEN r.payment_status = 'paid' THEN r.reg_id END) AS paid_orders,
+                COALESCE(SUM(CASE WHEN r.payment_status = 'paid' THEN r.fee_amount ELSE 0 END), 0) AS revenue
+         FROM events e LEFT JOIN registrations r ON r.event_id = e.event_id AND r.reg_date >= ${periodSql}
+         WHERE e.club_id = ?`,
+        [req.admin.club_id]
+      );
+      const [trend] = await db.query(
+        `SELECT DATE(r.reg_date) AS day, COUNT(*) AS registrations,
+                SUM(r.status = 'confirmed') AS confirmed, SUM(r.checked_in = 1) AS checked_in
+         FROM registrations r JOIN events e ON e.event_id = r.event_id
+         WHERE e.club_id = ? AND r.reg_date >= ${periodSql}
+         GROUP BY DATE(r.reg_date) ORDER BY day ASC`,
+        [req.admin.club_id]
+      );
+      const [events] = await db.query(
+        `SELECT e.event_id, e.event_name, e.event_date, e.event_type, e.max_slots,
+                COUNT(r.reg_id) AS registrations,
+                SUM(r.status = 'confirmed') AS confirmed,
+                SUM(r.checked_in = 1) AS checked_in,
+                COALESCE(SUM(CASE WHEN r.payment_status = 'paid' THEN r.fee_amount ELSE 0 END), 0) AS revenue
+         FROM events e LEFT JOIN registrations r ON r.event_id = e.event_id AND r.reg_date >= ${periodSql}
+         WHERE e.club_id = ? GROUP BY e.event_id ORDER BY e.event_date DESC, e.event_id DESC`,
+        [req.admin.club_id]
+      );
+      res.json({ days, summary, trend, events });
+    } catch {
+      res.status(500).json({ error: "Could not load workspace analytics." });
+    }
+  });
+
+  router.get("/workspace/export", requireRole(["organizer"]), async (req, res) => {
+    try {
+      const [workspaceRows] = await db.query("SELECT club_id, slug, name, tagline, accent_color, logo_url, custom_domain, custom_domain_verified, created_at FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      if (!workspaceRows.length) return res.status(404).json({ error: "Workspace not found." });
+      const [events] = await db.query("SELECT * FROM events WHERE club_id = ? ORDER BY event_date, event_id", [req.admin.club_id]);
+      const [registrations] = await db.query(
+        `SELECT r.reg_id, r.event_id, e.event_name, r.status, r.pass_code, r.checked_in, r.checked_in_at,
+                r.fee_amount, r.discount_amount, r.payment_status, r.payment_method, r.payment_reference, r.paid_at, r.reg_date,
+                u.name, u.email, u.uid, u.college, u.phone, u.user_type
+         FROM registrations r JOIN events e ON e.event_id = r.event_id JOIN users u ON u.user_id = r.user_id
+         WHERE e.club_id = ? ORDER BY r.reg_date DESC`,
+        [req.admin.club_id]
+      );
+      const [team] = await db.query("SELECT name, email, role, active, created_at FROM staff_users WHERE club_id = ? ORDER BY created_at", [req.admin.club_id]);
+      logAudit("WORKSPACE_EXPORT_CREATED", "club", req.admin.club_id, `Exported ${events.length} events and ${registrations.length} registrations`, req.admin.name);
+      const safeName = String(workspaceRows[0].slug || "workspace").replace(/[^a-z0-9-]/gi, "-");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename=eventnexus-${safeName}-export.json`);
+      res.json({ exported_at: new Date().toISOString(), workspace: workspaceRows[0], events, registrations, team });
+    } catch {
+      res.status(500).json({ error: "Could not export workspace data." });
     }
   });
 

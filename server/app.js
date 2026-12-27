@@ -2286,11 +2286,74 @@ app.post("/api/events/:id/import-attendees", requireEventAdmin((req) => req.para
   }
 });
 
+// ===============================
+// PUBLIC: SUPPORT TICKETS & NEWSLETTER ALERTS
+// ===============================
+app.post("/api/support", lookupLimiter, async (req, res) => {
+  const name = String(req.body?.name || "").trim().slice(0, 100);
+  const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+  const category = String(req.body?.category || "General").trim().slice(0, 60);
+  const referenceCode = String(req.body?.reference_code || "").trim().slice(0, 64) || null;
+  const message = String(req.body?.message || "").trim().slice(0, 2000);
+
+  if (name.length < 2) {
+    return res.status(400).json({ success: false, error: "Please enter your name." });
+  }
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address." });
+  }
+  if (message.length < 10) {
+    return res.status(400).json({ success: false, error: "Please describe your request (at least 10 characters)." });
+  }
+
+  const ticketRef = `SUP-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  try {
+    await db.query(
+      `INSERT INTO support_tickets (ticket_ref, name, email, category, reference_code, message)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [ticketRef, name, email, category, referenceCode, message]
+    );
+    logAudit("SUPPORT_TICKET", "support", ticketRef, `[${category}] ${name} (${email}) submitted a support request`, email);
+    res.status(201).json({
+      success: true,
+      ticket_ref: ticketRef,
+      message: `Support request ${ticketRef} received! Our Ascent Circle team will respond to ${email} shortly.`
+    });
+  } catch (err) {
+    console.error("Support ticket error:", err);
+    res.status(500).json({ success: false, error: "Could not submit your support request. Please try again." });
+  }
+});
+
+app.get("/api/support", requireAdmin, async (req, res) => {
+  try {
+    const [rows] = await db.query("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100");
+    res.json(rows);
+  } catch {
+    res.status(500).json({ error: "Failed to load support tickets." });
+  }
+});
+
+app.post("/api/newsletter", lookupLimiter, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Enter a valid email address to subscribe." });
+  }
+  try {
+    await db.query("INSERT IGNORE INTO newsletter_subscribers (email, source) VALUES (?, 'footer')", [email]);
+    res.json({ success: true, message: "Subscribed! You'll get alerts when flagship Ascent Circle events launch." });
+  } catch (err) {
+    console.error("Newsletter subscribe error:", err);
+    res.status(500).json({ success: false, error: "Could not subscribe right now." });
+  }
+});
+
 // Mount Enterprise SaaS Router (Clubs, Staff RBAC, Tiers, Teams, Custom Forms, Polls, Q&A, Webhooks, Payments, Badges, Offline Sync, Reminders)
 app.use("/api", createEnterpriseRouter({ db, mailer, requireRole, requireEventRole: requireRole, lookupLimiter, logAudit }));
 
 // Clean extensionless & multi-club workspace page routes
 app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/admin.html")));
+app.get("/invite", (req, res) => res.sendFile(path.join(__dirname, "../frontend/invite.html")));
 app.get("/events", (req, res) => res.sendFile(path.join(__dirname, "../frontend/events.html")));
 app.get("/booking", (req, res) => res.sendFile(path.join(__dirname, "../frontend/booking.html")));
 app.get("/discover", (req, res) => res.sendFile(path.join(__dirname, "../frontend/index.html")));

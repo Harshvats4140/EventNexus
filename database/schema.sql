@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS clubs (
   tagline VARCHAR(200) DEFAULT NULL,
   accent_color VARCHAR(20) NOT NULL DEFAULT '#4f46e5',
   logo_url VARCHAR(500) DEFAULT NULL,
+  logo_data MEDIUMBLOB DEFAULT NULL,
+  logo_mime VARCHAR(32) DEFAULT NULL,
+  custom_domain VARCHAR(253) DEFAULT NULL,
+  custom_domain_verified TINYINT(1) NOT NULL DEFAULT 0,
+  custom_domain_token VARCHAR(64) DEFAULT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_clubs_slug (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -30,6 +35,27 @@ CREATE TABLE IF NOT EXISTS staff_users (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_staff_email (email),
   CONSTRAINT fk_staff_club FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS workspace_invitations (
+  invitation_id INT AUTO_INCREMENT PRIMARY KEY,
+  club_id INT NOT NULL,
+  invited_by INT NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(120) NOT NULL,
+  role ENUM('volunteer') NOT NULL DEFAULT 'volunteer',
+  token_hash CHAR(64) NOT NULL,
+  status ENUM('pending', 'accepted', 'revoked', 'expired') NOT NULL DEFAULT 'pending',
+  delivery_status ENUM('not_configured', 'sent', 'failed') NOT NULL DEFAULT 'not_configured',
+  delivery_error VARCHAR(300) DEFAULT NULL,
+  expires_at DATETIME NOT NULL,
+  accepted_at DATETIME DEFAULT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_workspace_invites_club_status (club_id, status, expires_at),
+  INDEX idx_workspace_invites_email (email, status),
+  UNIQUE KEY uq_workspace_invites_token_hash (token_hash),
+  CONSTRAINT fk_workspace_invites_club FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE CASCADE,
+  CONSTRAINT fk_workspace_invites_staff FOREIGN KEY (invited_by) REFERENCES staff_users(staff_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -272,6 +298,28 @@ CREATE TABLE IF NOT EXISTS password_resets (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_password_resets_email (email, used, expires_at),
   CONSTRAINT fk_password_resets_staff FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  ticket_id INT AUTO_INCREMENT PRIMARY KEY,
+  ticket_ref VARCHAR(24) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(120) NOT NULL,
+  category VARCHAR(60) NOT NULL DEFAULT 'General',
+  reference_code VARCHAR(64) DEFAULT NULL,
+  message TEXT NOT NULL,
+  status ENUM('open', 'in_progress', 'resolved') NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_support_ticket_ref (ticket_ref),
+  INDEX idx_support_status_created (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+  subscriber_id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(120) NOT NULL,
+  source VARCHAR(40) NOT NULL DEFAULT 'footer',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_newsletter_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Default flagship workspace

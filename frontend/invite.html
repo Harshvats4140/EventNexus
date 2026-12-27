@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+  <title>Join a workspace — EventNexus</title>
+</head>
+<body data-page="invite">
+  <main class="auth-gate">
+    <section class="auth-card" aria-labelledby="inviteHeading">
+      <header class="auth-header">
+        <a href="/" class="auth-logo" aria-label="EventNexus home">
+          <img src="eventnexus-logo-light.svg" class="brand-img-light" alt="EventNexus — Discover. Register. Experience.">
+          <img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus — Discover. Register. Experience.">
+        </a>
+        <span class="section-kicker">TEAM INVITATION</span>
+        <h1 id="inviteHeading">Join your workspace</h1>
+        <p id="inviteWorkspaceName">Checking your secure invitation…</p>
+      </header>
+      <form id="workspaceInviteAcceptForm" class="auth-form" hidden>
+        <input type="hidden" id="workspaceInviteToken">
+        <div class="form-group">
+          <label class="form-label" for="workspaceInviteName">Your name</label>
+          <input id="workspaceInviteName" class="input-control" autocomplete="name" maxlength="100" readonly required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="workspaceInviteEmail">Invited email</label>
+          <input id="workspaceInviteEmail" class="input-control" type="email" readonly>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="workspaceInvitePassword">Create password</label>
+          <input id="workspaceInvitePassword" class="input-control" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="workspaceInvitePasswordConfirm">Confirm password</label>
+          <input id="workspaceInvitePasswordConfirm" class="input-control" type="password" minlength="12" maxlength="256" autocomplete="new-password" required>
+        </div>
+        <div id="workspaceInviteMsg" class="form-alert" role="status"></div>
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="workspaceInviteAcceptBtn">Accept invitation</button>
+      </form>
+      <div id="workspaceInviteError" class="form-alert" role="alert" hidden></div>
+      <a id="workspaceInviteLoginLink" href="/admin" class="btn btn-primary btn-full" hidden>Go to Console</a>
+      <p class="auth-powered" style="text-align:center;margin-top:20px;font-size:12px;color:var(--text-muted);">EventNexus <span aria-hidden="true">•</span> Powered by <strong>Ascent Circle</strong></p>
+    </section>
+  </main>
+  <script src="js/auth.js"></script>
+</body>
+</html>

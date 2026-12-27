@@ -27,6 +27,23 @@ const COVER_THEMES = [
   "cover-amber"
 ];
 
+const DEFAULT_EVENT_PHOTOS = {
+  Conference: "assets/photos/community-crowd.jpg",
+  Hackathon: "assets/photos/hackathon-builders.jpg",
+  Workshop: "assets/photos/workshop-design.jpg",
+  Seminar: "assets/photos/panel-speakers.jpg",
+  Networking: "assets/photos/networking-mixer.jpg",
+  General: "assets/photos/summit-keynote.jpg"
+};
+
+function getEventCoverPhoto(ev) {
+  if (ev && ev.cover_url) return ev.cover_url;
+  const cat = ev?.category || "General";
+  if (DEFAULT_EVENT_PHOTOS[cat]) return DEFAULT_EVENT_PHOTOS[cat];
+  const pool = Object.values(DEFAULT_EVENT_PHOTOS);
+  return pool[Math.abs(Number(ev?.event_id) || 0) % pool.length];
+}
+
 /* ==========================================================================
    SVG ICON LIBRARY
    ========================================================================== */
@@ -641,8 +658,9 @@ function renderPortalGrid(list, container) {
           : `${cap.remaining} seats left`
         : "Open Access";
 
-      const coverMedia = ev.cover_url
-        ? `<img src="${escapeHtml(ev.cover_url)}" alt="" class="event-cover-img" loading="lazy" onerror="this.remove()"><div class="event-cover-scrim"></div>`
+      const coverSrc = getEventCoverPhoto(ev);
+      const coverMedia = coverSrc
+        ? `<img src="${escapeHtml(coverSrc)}" alt="" class="event-cover-img" loading="lazy" onerror="this.remove()"><div class="event-cover-scrim"></div>`
         : "";
 
       const ratingTag =
@@ -961,10 +979,11 @@ async function initEventDetailPage() {
     const banner = document.getElementById("detailBanner");
     if (banner) {
       banner.className = `detail-banner ${getCoverClass(ev.event_id)}`;
-      if (ev.cover_url) {
+      const coverSrc = getEventCoverPhoto(ev);
+      if (coverSrc) {
         banner.insertAdjacentHTML(
           "afterbegin",
-          `<img src="${escapeHtml(ev.cover_url)}" alt="" class="event-cover-img" onerror="this.remove()"><div class="event-cover-scrim"></div>`
+          `<img src="${escapeHtml(coverSrc)}" alt="" class="event-cover-img" onerror="this.remove()"><div class="event-cover-scrim"></div>`
         );
       }
     }
@@ -1356,7 +1375,18 @@ function enableWaitlistMode() {
 function populateBookingSummary(ev) {
   const cap = getCapacityInfo(ev);
   const feeNum = Number(ev.fee || 0);
-  document.getElementById("summaryCover").className = `event-cover ${getCoverClass(ev.event_id)}`;
+  const coverEl = document.getElementById("summaryCover");
+  if (coverEl) {
+    coverEl.className = `event-cover ${getCoverClass(ev.event_id)}`;
+    coverEl.querySelectorAll(".event-cover-img, .event-cover-scrim").forEach((n) => n.remove());
+    const coverSrc = getEventCoverPhoto(ev);
+    if (coverSrc) {
+      coverEl.insertAdjacentHTML(
+        "afterbegin",
+        `<img src="${escapeHtml(coverSrc)}" alt="" class="event-cover-img" onerror="this.remove()"><div class="event-cover-scrim"></div>`
+      );
+    }
+  }
   const { month, day } = getMonthDay(ev.event_date);
   document.getElementById("summaryMonth").textContent = month;
   document.getElementById("summaryDay").textContent = day;
@@ -3454,11 +3484,219 @@ function initBulkCsvImport() {
 }
 
 /* ==========================================================================
+   V8 PUBLIC PORTAL: MOBILE NAV, PHOTO LIGHTBOX, FAQ ACCORDION, SUPPORT & NEWSLETTER
+   ========================================================================== */
+function initPublicPortalShowcase() {
+  // 1. Mobile Header Navigation Drawer
+  const mobBtn = document.getElementById("mobilePublicMenuBtn");
+  const mobNav = document.getElementById("mobilePublicNav");
+  if (mobBtn && mobNav) {
+    mobBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = mobNav.classList.toggle("open");
+      mobBtn.setAttribute("aria-expanded", String(open));
+    });
+    mobNav.querySelectorAll("a, button").forEach((link) => {
+      link.addEventListener("click", () => {
+        mobNav.classList.remove("open");
+        mobBtn.setAttribute("aria-expanded", "false");
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (!mobNav.contains(e.target) && !mobBtn.contains(e.target)) {
+        mobNav.classList.remove("open");
+        mobBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  // 2. Photo Gallery Filters + Full-Screen Lightbox
+  const galleryTiles = Array.from(document.querySelectorAll("#eventGalleryGrid .gallery-tile"));
+  const lightbox = document.getElementById("photoLightbox");
+  const lbImg = document.getElementById("lightboxImg");
+  const lbTitle = document.getElementById("lightboxTitle");
+  const lbDesc = document.getElementById("lightboxDesc");
+  const lbCounter = document.getElementById("lightboxCounter");
+  let activePhotoIdx = 0;
+
+  const photos = galleryTiles.map((tile) => ({
+    src: tile.querySelector("img")?.getAttribute("src") || "",
+    alt: tile.querySelector("img")?.getAttribute("alt") || "",
+    title: tile.querySelector(".gallery-caption h3")?.textContent || "EventNexus Moment",
+    desc: tile.querySelector(".gallery-caption p")?.textContent || ""
+  }));
+
+  function renderLightbox(idx) {
+    if (!lightbox || photos.length === 0) return;
+    activePhotoIdx = (idx + photos.length) % photos.length;
+    const item = photos[activePhotoIdx];
+    if (lbImg) {
+      lbImg.src = item.src;
+      lbImg.alt = item.alt;
+    }
+    if (lbTitle) lbTitle.textContent = item.title;
+    if (lbDesc) lbDesc.textContent = item.desc;
+    if (lbCounter) lbCounter.textContent = `${activePhotoIdx + 1} / ${photos.length}`;
+    lightbox.classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeLightbox() {
+    if (!lightbox) return;
+    lightbox.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+
+  galleryTiles.forEach((tile, idx) => {
+    tile.addEventListener("click", () => renderLightbox(idx));
+    tile.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        renderLightbox(idx);
+      }
+    });
+  });
+
+  document.getElementById("lightboxCloseBtn")?.addEventListener("click", closeLightbox);
+  document.getElementById("lightboxPrevBtn")?.addEventListener("click", () => renderLightbox(activePhotoIdx - 1));
+  document.getElementById("lightboxNextBtn")?.addEventListener("click", () => renderLightbox(activePhotoIdx + 1));
+  lightbox?.addEventListener("click", (e) => {
+    if (e.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!lightbox?.classList.contains("open")) return;
+    if (e.key === "Escape") closeLightbox();
+    if (e.key === "ArrowLeft") renderLightbox(activePhotoIdx - 1);
+    if (e.key === "ArrowRight") renderLightbox(activePhotoIdx + 1);
+  });
+
+  document.querySelectorAll("[data-gallery-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cat = btn.dataset.galleryFilter;
+      document.querySelectorAll("[data-gallery-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+      galleryTiles.forEach((tile) => {
+        tile.classList.toggle("hidden", cat !== "all" && tile.dataset.galleryCat !== cat);
+      });
+    });
+  });
+
+  // 3. Interactive FAQ Accordion & Category Filters
+  const faqItems = Array.from(document.querySelectorAll("#faqAccordion .faq-item"));
+  faqItems.forEach((item) => {
+    const trigger = item.querySelector(".faq-trigger");
+    if (!trigger) return;
+    trigger.addEventListener("click", () => {
+      const willOpen = !item.classList.contains("open");
+      faqItems.forEach((other) => {
+        other.classList.remove("open");
+        other.querySelector(".faq-trigger")?.setAttribute("aria-expanded", "false");
+      });
+      if (willOpen) {
+        item.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-faq-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cat = btn.dataset.faqCat;
+      document.querySelectorAll("[data-faq-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+      let openedFirst = false;
+      faqItems.forEach((item) => {
+        const match = cat === "all" || item.dataset.faqGroup === cat;
+        item.classList.toggle("hidden", !match);
+        item.classList.remove("open");
+        item.querySelector(".faq-trigger")?.setAttribute("aria-expanded", "false");
+        if (match && !openedFirst) {
+          item.classList.add("open");
+          item.querySelector(".faq-trigger")?.setAttribute("aria-expanded", "true");
+          openedFirst = true;
+        }
+      });
+    });
+  });
+
+  // 4. Support Ticket Form -> POST /api/support
+  const supForm = document.getElementById("supportTicketForm");
+  if (supForm) {
+    supForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearInlineMessage("supportFormMsg");
+      const btn = document.getElementById("supSubmitBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> Sending...`;
+      try {
+        const res = await fetch(`${API_BASE}/support`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("supName").value.trim(),
+            email: document.getElementById("supEmail").value.trim(),
+            category: document.getElementById("supCategory").value,
+            reference_code: document.getElementById("supRef").value.trim(),
+            message: document.getElementById("supMessage").value.trim()
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          supForm.reset();
+          setInlineMessage("supportFormMsg", data.message || `Ticket ${data.ticket_ref} received!`, "success");
+          showToast("Support ticket created", `Reference ID: ${data.ticket_ref}`, "success");
+        } else {
+          setInlineMessage("supportFormMsg", data.error || "Could not send support request.", "error");
+        }
+      } catch {
+        setInlineMessage("supportFormMsg", "Unable to reach EventNexus server. Please email support@ascentcircle.io.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+  }
+
+  // 5. Footer Event Alerts Subscription -> POST /api/newsletter
+  const nlForm = document.getElementById("footerNewsletterForm");
+  if (nlForm) {
+    nlForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearInlineMessage("footerNewsletterMsg");
+      const btn = document.getElementById("footerNewsletterBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Joining...";
+      try {
+        const res = await fetch(`${API_BASE}/newsletter`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: document.getElementById("footerNewsletterEmail").value.trim() })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          nlForm.reset();
+          setInlineMessage("footerNewsletterMsg", data.message || "Subscribed!", "success", 6000);
+          showToast("Subscribed", "You're on the EventNexus event alert list.", "success");
+        } else {
+          setInlineMessage("footerNewsletterMsg", data.error || "Please enter a valid email.", "error");
+        }
+      } catch {
+        setInlineMessage("footerNewsletterMsg", "Unable to connect right now.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+  }
+}
+
+/* ==========================================================================
    BOOTSTRAP
    ========================================================================== */
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   bindGlobalModalDismiss();
+  initPublicPortalShowcase();
   const page = document.body.dataset.page;
   if (page === "portal") initPortalPage();
   if (page === "event-detail") initEventDetailPage();

@@ -702,7 +702,7 @@
   window.revealManageEventButtons = revealManageEventButtons;
 
   async function syncPortalSession() {
-    if (document.body.dataset.page === "admin") return;
+    if (document.body.dataset.page === "admin" || document.body.dataset.page === "invite") return;
     renderNavAccountState();
     try {
       const token = readToken();
@@ -718,6 +718,65 @@
     } catch {
       // Offline / not logged in
     }
+  }
+
+  async function initWorkspaceInvitePage() {
+    if (document.body.dataset.page !== "invite") return;
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token") || "";
+    const form = document.getElementById("workspaceInviteAcceptForm");
+    const errorBox = document.getElementById("workspaceInviteError");
+    const workspaceLabel = document.getElementById("inviteWorkspaceName");
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      errorBox.hidden = false;
+      errorBox.textContent = "This invitation link is incomplete. Ask the organizer to send a new invitation.";
+      workspaceLabel.textContent = "Invitation unavailable";
+      return;
+    }
+    try {
+      const previewRes = await fetch(`${apiBase()}/workspace/invitations/preview?token=${encodeURIComponent(token)}`, { cache: "no-store" });
+      const invitation = await previewRes.json();
+      if (!previewRes.ok) throw new Error(invitation.error || "This invitation is no longer valid.");
+      document.getElementById("workspaceInviteToken").value = token;
+      document.getElementById("workspaceInviteName").value = invitation.name || "";
+      document.getElementById("workspaceInviteEmail").value = invitation.email || "";
+      workspaceLabel.textContent = `You’ve been invited to join ${invitation.workspace_name} as a workspace teammate.`;
+      form.hidden = false;
+    } catch (error) {
+      errorBox.hidden = false;
+      errorBox.textContent = error.message || "Could not verify this invitation.";
+      workspaceLabel.textContent = "Invitation unavailable";
+    }
+
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = document.getElementById("workspaceInvitePassword").value;
+      const confirm = document.getElementById("workspaceInvitePasswordConfirm").value;
+      if (password.length < 12) return setAlert("workspaceInviteMsg", "Choose a password with at least 12 characters.", "error");
+      if (password !== confirm) return setAlert("workspaceInviteMsg", "Passwords do not match.", "error");
+      const button = document.getElementById("workspaceInviteAcceptBtn");
+      button.disabled = true;
+      button.textContent = "Creating account…";
+      try {
+        const res = await fetch(`${apiBase()}/workspace/invitations/accept`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not accept this invitation.");
+        form.hidden = true;
+        workspaceLabel.textContent = "Your teammate account is ready. Sign in to open the Organizer Console.";
+        document.getElementById("workspaceInviteLoginLink").hidden = false;
+        errorBox.hidden = false;
+        setAlert("workspaceInviteError", data.message || "Invitation accepted.", "success");
+      } catch (error) {
+        setAlert("workspaceInviteMsg", error.message || "Could not accept this invitation.", "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Accept invitation";
+      }
+    });
   }
 
   /* ==========================================================================
@@ -898,5 +957,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     syncPortalSession();
     initAdminAuthGateExtras();
+    initWorkspaceInvitePage();
   });
 })();
