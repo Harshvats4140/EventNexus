@@ -251,15 +251,14 @@ h1, h2, h3, h4 {
 
 .brand-lockup {
   position: relative;
-  display: block;
+  display: inline-flex;
+  align-items: center;
   width: 204px;
   height: 40px;
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid rgba(146, 154, 255, 0.22);
   border-radius: 9px;
-  background: linear-gradient(135deg, #070b1d, #11133a 58%, #071729);
-  box-shadow: 0 5px 14px rgba(34, 29, 111, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: transparent;
 }
 
 .brand-lockup img {
@@ -271,6 +270,22 @@ h1, h2, h3, h4 {
   max-width: none;
   height: auto;
   transform: translateY(-50%);
+}
+
+.brand-img-light {
+  display: block !important;
+}
+
+.brand-img-dark {
+  display: none !important;
+}
+
+[data-theme="dark"] .brand-img-light {
+  display: none !important;
+}
+
+[data-theme="dark"] .brand-img-dark {
+  display: block !important;
 }
 
 .brand:focus-visible .brand-lockup {
@@ -1585,16 +1600,14 @@ body[data-page="admin"] {
 .auth-logo {
   position: relative;
   width: min(100%, 240px);
-  height: 47px;
+  height: 48px;
   overflow: hidden;
-  border: 1px solid rgba(146, 154, 255, 0.22);
   border-radius: 10px;
-  background: linear-gradient(135deg, #070b1d, #11133a 58%, #071729);
+  background: transparent;
   display: block;
   margin-right: auto;
   margin-left: auto;
   margin-bottom: 14px;
-  box-shadow: 0 6px 18px rgba(34, 29, 111, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .auth-logo img {

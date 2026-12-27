@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" fill="none" role="img" aria-label="EventNexus — Discover. Register. Experience.">
+  <defs>
+    <linearGradient id="enxTicketFace" x1="8" y1="8" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d946ef"/>
+      <stop offset="50%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="enxTicketEdge" x1="12" y1="36" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="enxOrbit" x1="4" y1="54" x2="62" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="52%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="enxNexusGrad" x1="205" y1="14" x2="346" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333ea"/>
+      <stop offset="48%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="enxDividerGrad" x1="0" y1="12" x2="0" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="50%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <filter id="enxIconShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.4" flood-color="#4338ca" flood-opacity="0.22"/>
+    </filter>
+    <path id="enxTicket" d="M17 11h31a6 6 0 0 1 6 6v4.5a5.5 5.5 0 0 0 0 11V37a6 6 0 0 1-6 6H17a6 6 0 0 1-6-6v-4.5a5.5 5.5 0 0 0 0-11V17a6 6 0 0 1 6-6Z"/>
+  </defs>
+
+  <!-- Slanted 3D Ticket-Calendar Icon -->
+  <g transform="translate(4, 5)" filter="url(#enxIconShadow)">
+    <g transform="rotate(-10 32 30)">
+      <use href="#enxTicket" transform="translate(2 3.2)" fill="url(#enxTicketEdge)"/>
+      <use href="#enxTicket" fill="url(#enxTicketFace)"/>
+      <rect x="18" y="16" width="30" height="23" rx="4.5" fill="#131130"/>
+      <path d="M18 22.5h30" stroke="#ffffff" stroke-opacity="0.92" stroke-width="1.8"/>
+      <path d="M25.5 13.5v6M40.5 13.5v6" stroke="#ffffff" stroke-width="2.7" stroke-linecap="round"/>
+      <rect x="22.5" y="26.5" width="4.4" height="3.6" rx="1" fill="#e9d5ff"/>
+      <rect x="30.8" y="26.5" width="4.4" height="3.6" rx="1" fill="#a5b4fc"/>
+      <rect x="39.1" y="26.5" width="4.4" height="3.6" rx="1" fill="#67e8f9"/>
+      <rect x="22.5" y="32.5" width="4.4" height="3.6" rx="1" fill="#c4b5fd"/>
+      <rect x="30.8" y="32.5" width="4.4" height="3.6" rx="1" fill="#818cf8"/>
+      <rect x="39.1" y="32.5" width="4.4" height="3.6" rx="1" fill="#22d3ee"/>
+    </g>
+    <path d="M4 46c9 8 33 2.5 56-18.5" stroke="url(#enxOrbit)" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="59.5" cy="26.5" r="2.3" fill="#06b6d4" stroke="#ffffff" stroke-width="0.9"/>
+  </g>
+
+  <!-- Vertical Accent Divider -->
+  <line x1="78" y1="14" x2="74" y2="58" stroke="url(#enxDividerGrad)" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Wordmark: Dark "Event" + Gradient "Nexus" -->
+  <text x="90" y="42" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="36" font-weight="800" letter-spacing="-0.03em">
+    <tspan fill="#0f172a" font-style="italic">Event</tspan><tspan fill="url(#enxNexusGrad)" dx="1">Nexus</tspan>
+  </text>
+
+  <!-- Tagline with Gradient Accent Bars -->
+  <line x1="92" y1="57" x2="112" y2="57" stroke="url(#enxNexusGrad)" stroke-width="2" stroke-linecap="round"/>
+  <text x="120" y="60.5" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" letter-spacing="0.06em" fill="#475569">Discover. Register. Experience.</text>
+  <line x1="312" y1="57" x2="332" y2="57" stroke="url(#enxNexusGrad)" stroke-width="2" stroke-linecap="round"/>
+</svg>
