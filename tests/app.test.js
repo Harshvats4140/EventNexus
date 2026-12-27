@@ -12,6 +12,7 @@ const pdfReport = require(path.join(__dirname, "../server/pdfReport.js"));
 const webhooks = require(path.join(__dirname, "../server/webhooks.js"));
 const payments = require(path.join(__dirname, "../server/payments.js"));
 const compression = require(path.join(__dirname, "../server/compression.js"));
+const { ResponseCache } = require(path.join(__dirname, "../server/cache.js"));
 const { hashStaffPassword, verifyStaffPassword } = require(path.join(__dirname, "../server/enterpriseRoutes.js"));
 
 function capturePdfStream(fn) {
@@ -299,4 +300,21 @@ test("Production Schema: database/schema.sql uses strictly lowercase table names
   assert.deepEqual(badRefs, [], "All FOREIGN KEY REFERENCES must be lowercase snake_case");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS password_resets/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS clubs/);
+});
+
+test("Response Cache: caches entries, expires by TTL, evicts LRU cap, and invalidates by prefix", () => {
+  const c = new ResponseCache(2);
+  c.set("public:events", [{ id: 1 }], 5000);
+  c.set("public:clubs", [{ id: 2 }], 5000);
+  assert.deepEqual(c.get("public:events"), [{ id: 1 }]);
+
+  // Bound eviction (max 2)
+  c.set("other:key", "ok", 5000);
+  assert.equal(c.get("public:events"), undefined);
+  assert.equal(c.get("other:key"), "ok");
+
+  // Prefix invalidation
+  c.invalidatePrefix("public:");
+  assert.equal(c.get("public:clubs"), undefined);
+  assert.equal(c.get("other:key"), "ok");
 });

@@ -12,6 +12,7 @@ const { dispatchEventWebhooks } = require("./webhooks");
 const { startReminderScheduler } = require("./scheduler");
 const { getGatewayConfig } = require("./payments");
 const { gzipMiddleware } = require("./compression");
+const { apiCache } = require("./cache");
 
 const app = express();
 const IS_PROD = process.env.NODE_ENV === "production";
@@ -35,6 +36,7 @@ const ADMIN_PASSWORD_KEY = crypto.scryptSync(ADMIN_PASSWORD, ADMIN_SALT, 32);
 // REVERSE PROXY & SECURITY HEADERS
 // ===============================
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
+app.set("etag", "strong");
 app.disable("x-powered-by");
 
 app.use((req, res, next) => {
@@ -92,6 +94,18 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "1mb" }));
+
+// Auto-invalidate hot public read cache on any mutating API call
+app.use("/api", (req, res, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    res.on("finish", () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        apiCache.invalidatePrefix("public:");
+      }
+    });
+  }
+  next();
+});
 
 // Structured API request logging
 app.use("/api", (req, res, next) => {
@@ -451,6 +465,8 @@ async function handleHealthCheck(req, res) {
     service: "eventnexus",
     powered_by: "Ascent Circle",
     version: "2.0.0",
+    instance_id: process.env.INSTANCE_ID || `worker-${process.pid}`,
+    worker_pid: process.pid,
     env: process.env.NODE_ENV || "development",
     node: process.version,
     mailer: mailer.isConfigured() ? "configured" : "disabled",
@@ -771,6 +787,11 @@ app.post("/api/auth/logout", (req, res) => {
 // PUBLIC: GET ALL EVENTS (WITH LIVE COUNTS + RATINGS)
 // ===============================
 app.get("/api/events", async (req, res) => {
+  const cached = apiCache.get("public:events");
+  if (cached) {
+    res.setHeader("X-Cache", "HIT");
+    return res.json(cached);
+  }
   try {
     const [rows] = await db.query(`
       SELECT
@@ -797,6 +818,8 @@ app.get("/api/events", async (req, res) => {
       ) rev ON rev.event_id = e.event_id
       ORDER BY e.event_date ASC, e.event_id DESC
     `);
+    apiCache.set("public:events", rows, 15000);
+    res.setHeader("X-Cache", "MISS");
     res.json(rows);
   } catch (err) {
     console.error("Get events error:", err);
@@ -1434,7 +1457,7 @@ app.get("/api/events/:id/announcements", async (req, res) => {
 // ===============================
 // ADMIN & ORGANIZER: SCOPED EVENTS LIST + CRUD
 // ===============================
-app.get("/api/admin/events", requireStaff, async (req, res) => {
+app.get("/api/admin/events", requireAdmin, async (req, res) => {
   const scope = getEventScopeClause(req.admin, "e");
   try {
     const [rows] = await db.query(
@@ -1568,7 +1591,7 @@ app.delete("/api/delete-event/:id", requireEventAdmin((req) => req.params.id), a
 // ===============================
 // ADMIN: CRM DIRECTORY, PAYMENTS & CHECK-IN
 // ===============================
-app.get("/api/all-data", requireStaff, async (req, res) => {
+app.get("/api/all-data", requireAdmin, async (req, res) => {
   const scope = getEventScopeClause(req.admin, "e");
   try {
     const [rows] = await db.query(`
@@ -1944,9 +1967,10 @@ app.post("/api/promo-codes", requireAdmin, async (req, res) => {
 
   try {
     if (event_id !== null) {
+      const eventScope = getEventScopeClause(req.admin, "");
       const [eventRows] = await db.query(
-        `SELECT event_id FROM events WHERE event_id = ?${req.admin.role === "super_admin" ? "" : " AND club_id = ?"}`,
-        [event_id, ...(req.admin.role === "super_admin" ? [] : [req.admin.club_id])]
+        `SELECT event_id FROM events WHERE event_id = ? ${eventScope.andClause}`,
+        [event_id, ...eventScope.params]
       );
       if (eventRows.length === 0) return res.status(404).json({ success: false, error: "Event not found." });
     }
@@ -2637,10 +2661,17 @@ ensureSchemaWithRetry(5).then(async () => {
     throw err;
   }
 
-  schedulerTimer = startReminderScheduler(db, mailer);
+  const shouldRunScheduler =
+    process.env.ENABLE_SCHEDULER !== "false" &&
+    (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === "0");
+  if (shouldRunScheduler) {
+    schedulerTimer = startReminderScheduler(db, mailer);
+  } else {
+    console.log(`[server] Reminder scheduler delegated to primary worker (PID ${process.pid}).`);
+  }
 
   server = app.listen(PORT, HOST, () => {
-    console.log(`[server] EventNexus (Powered by Ascent Circle) listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
+    console.log(`[server] EventNexus (Powered by Ascent Circle) worker PID ${process.pid} listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
   });
   // Prevent 502s behind cloud load balancers (Render, AWS ALB, Nginx, Cloudflare)
   server.keepAliveTimeout = 65000;

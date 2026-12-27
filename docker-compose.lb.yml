@@ -1,0 +1,90 @@
+# EventNexus High-Availability Load-Balanced Stack (Nginx LB + 3 Stateless App Replicas + MySQL 8)
+# Run with: docker compose -f docker-compose.lb.yml up -d --build
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &app-env
+    NODE_ENV: production
+    PORT: 2000
+    HOST: 0.0.0.0
+    TRUST_PROXY: "true"
+    DB_HOST: db
+    DB_PORT: 3306
+    DB_USER: ${DB_USER:-eventnexus}
+    DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in root .env}
+    DB_NAME: ${DB_NAME:-event_management}
+    DB_POOL_LIMIT: ${DB_POOL_LIMIT:-15}
+    DB_QUEUE_LIMIT: ${DB_QUEUE_LIMIT:-200}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in root .env}
+    AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in root .env}
+    PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
+    MAILPILOT_JOIN_URL: ${MAILPILOT_JOIN_URL:-https://www.mailpilot.cv/api/join/50e7405c-ba62-4fc3-9833-a952f53aef76}
+    RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+    RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_SECURE: ${SMTP_SECURE:-false}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    EMAIL_FROM: ${EMAIL_FROM:-}
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in root .env}
+      MYSQL_DATABASE: ${DB_NAME:-event_management}
+      MYSQL_USER: ${DB_USER:-eventnexus}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in root .env}
+    volumes:
+      - mysql_lb_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in root .env}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app1:
+    <<: *app-common
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-1
+      ENABLE_SCHEDULER: "true"
+
+  app2:
+    <<: *app-common
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-2
+      ENABLE_SCHEDULER: "false"
+
+  app3:
+    <<: *app-common
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-3
+      ENABLE_SCHEDULER: "false"
+
+  lb:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app1
+      - app2
+      - app3
+    ports:
+      - "${PORT:-80}:80"
+    volumes:
+      - ./deploy/nginx-lb.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  mysql_lb_data:

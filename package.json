@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server/app.js",
+    "start:cluster": "node server/cluster.js",
     "dev": "nodemon server/app.js",
     "test": "node --test tests/*.test.js",
     "preflight": "node scripts/preflight.js",
