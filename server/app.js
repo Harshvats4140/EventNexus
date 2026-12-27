@@ -172,12 +172,12 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   const hasSessionCookie = /(?:^|;\s*)(?:eventnexus_session|eventra_session)=/.test(req.headers.cookie || "");
   if (!origin) {
-    if (hasSessionCookie) return res.status(403).json({ success: false, error: "A same-origin request is required." });
+    if (hasSessionCookie) return res.status(403).json({ success: false, error: "We couldn't complete that request. Refresh the page and try again." });
     return next();
   }
   const sameOrigin = `${req.protocol}://${req.get("host")}`;
   if (origin === sameOrigin || isAllowedOrigin(origin)) return next();
-  return res.status(403).json({ success: false, error: "Request origin is not allowed." });
+  return res.status(403).json({ success: false, error: "We couldn't complete that request. Refresh the page and try again." });
 });
 
 app.use(express.json({ limit: "1mb" }));
@@ -372,16 +372,16 @@ function requireRole(allowedRoles, resolveEventId = null) {
     res.setHeader("Pragma", "no-cache");
     const session = verifySessionToken(extractAuthToken(req));
     if (!session) {
-      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
+      return res.status(401).json({ success: false, error: "Please sign in to continue." });
     }
     let minEpoch;
     try {
       minEpoch = await getSessionEpoch();
     } catch {
-      return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+      return res.status(503).json({ success: false, error: "Sign-in is unavailable right now. Please try again shortly." });
     }
     if (Number(session.epoch || 1) < minEpoch) {
-      return res.status(401).json({ success: false, error: "Session revoked by platform administrator. Please sign in again." });
+      return res.status(401).json({ success: false, error: "Your sign-in has expired. Please sign in again." });
     }
 
     let role = normalizeRole(session.role);
@@ -394,27 +394,27 @@ function requireRole(allowedRoles, resolveEventId = null) {
         );
         const staff = rows[0];
         if (!staff || !staff.active) {
-          return res.status(401).json({ success: false, error: "This account is inactive. Sign in again or contact an administrator." });
+          return res.status(401).json({ success: false, error: "This account is no longer active. Please contact your administrator." });
         }
         if (Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
-          return res.status(401).json({ success: false, error: "Your account credentials changed. Sign in again to continue." });
+          return res.status(401).json({ success: false, error: "Your password was updated. Please sign in again." });
         }
         role = normalizeRole(staff.role);
         admin = { ...session, staff_id: staff.staff_id, name: staff.name, email: staff.email, club_id: staff.club_id || null };
       } catch (err) {
         console.error("[auth] Staff session lookup failed:", err.message);
-        return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+        return res.status(503).json({ success: false, error: "Sign-in is unavailable right now. Please try again shortly." });
       }
     }
     if (!role) {
-      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
+      return res.status(401).json({ success: false, error: "Please sign in to continue." });
     }
     if (!allowedRoles.includes(role)) {
       const reqLabel =
         allowedRoles.length === 1 && allowedRoles[0] === "super_admin"
           ? "Website Administrator"
           : "Organizer";
-      return res.status(403).json({ success: false, error: `Access denied. ${reqLabel} privileges are required for this action.` });
+      return res.status(403).json({ success: false, error: reqLabel === "Website Administrator" ? "Only a platform administrator can do that." : "You don't have permission to do that." });
     }
 
     if (role !== "super_admin" && !admin.club_id) {
@@ -446,7 +446,7 @@ function requireRole(allowedRoles, resolveEventId = null) {
         req.scopedEventId = eventIds[0];
       } catch (err) {
         console.error("[auth] Workspace scope check failed:", err.message);
-        return res.status(503).json({ success: false, error: "Workspace access could not be verified." });
+      return res.status(503).json({ success: false, error: "We couldn't confirm access to this event. Please try again." });
       }
     }
     next();
@@ -483,17 +483,30 @@ function calendarDate(value) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function getTodayDateString() {
+  return calendarDate(new Date());
+}
+
+function getMaxFutureDateString(yearsAhead = 5) {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + yearsAhead);
+  return calendarDate(d);
+}
+
 function isDateExpired(value) {
-  return Boolean(value && calendarDate(value) < calendarDate(new Date()));
+  return Boolean(value && calendarDate(value) < getTodayDateString());
 }
 
 function isValidDate(value) {
   if (!DATE_RE.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) return false;
   const time = Date.parse(`${value}T00:00:00Z`);
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-function validateEventPayload(body) {
+function validateEventPayload(body, options = {}) {
+  const { existingDate = "" } = options;
   body = body && typeof body === "object" ? body : {};
   const event_name = String(body.event_name || "").trim();
   const location = String(body.location || "").trim();
@@ -517,7 +530,16 @@ function validateEventPayload(body) {
     return { error: "Location must be between 2 and 150 characters." };
   }
   if (!isValidDate(event_date)) {
-    return { error: "Event date must be in YYYY-MM-DD format." };
+    return { error: "Please enter a valid event date (YYYY-MM-DD)." };
+  }
+  const todayStr = getTodayDateString();
+  const maxDateStr = getMaxFutureDateString(5);
+  const unchangedValidPast = Boolean(existingDate && event_date === existingDate && Number(event_date.slice(0, 4)) >= 2020);
+  if (!unchangedValidPast && event_date < todayStr) {
+    return { error: `Event date cannot be in the past. Choose ${todayStr} or a later date.` };
+  }
+  if (event_date > maxDateStr) {
+    return { error: `Event date cannot be more than 5 years ahead (latest allowed: ${maxDateStr}).` };
   }
   if (!event_time) return { error: "Event time must be a valid 24-hour time (HH:MM)." };
   if (event_type !== "limited" && event_type !== "unlimited") {
@@ -643,9 +665,10 @@ async function handleLogin(req, res) {
   const lockKey = `${req.ip}|${email}`;
   const lockState = checkLoginLockout(lockKey);
   if (lockState.locked) {
+    const waitText = lockState.mins === 1 ? "1 minute" : `${lockState.mins} minutes`;
     return res.status(429).json({
       success: false,
-      error: `Too many failed sign-in attempts. Please wait ${lockState.mins} minute(s) before trying again.`
+      error: `Too many tries. Please try again in ${waitText}.`
     });
   }
 
@@ -675,18 +698,15 @@ async function handleLogin(req, res) {
       }
     }
   } catch {
-    return res.status(500).json({ success: false, error: "Account authentication failed." });
+    return res.status(500).json({ success: false, error: "We couldn't sign you in right now. Please try again." });
   }
 
   if (!sessionPayload) {
-    const failInfo = recordLoginFailure(lockKey, email);
-    const remaining = Math.max(0, LOCK_MAX_ATTEMPTS - failInfo.count);
+    recordLoginFailure(lockKey, email);
     logAudit("LOGIN_FAILED", "security", null, `Failed sign-in attempt for ${email} from ${req.ip}`, email);
     return res.status(401).json({
       success: false,
-      error: remaining > 0
-        ? `Invalid email or password (${remaining} attempt${remaining === 1 ? "" : "s"} remaining before temporary lockout).`
-        : "Account temporarily locked for 15 minutes due to repeated failed attempts."
+      error: "The email or password is incorrect. Please check both and try again."
     });
   }
 
@@ -695,7 +715,7 @@ async function handleLogin(req, res) {
   try {
     return await issueAuthResponse(req, res, sessionPayload, rememberMe);
   } catch {
-    return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+    return res.status(503).json({ success: false, error: "Sign-in is unavailable right now. Please try again shortly." });
   }
 }
 
@@ -925,7 +945,7 @@ async function handleAuthMe(req, res) {
     try {
       if (Number(session.epoch || 1) < await getSessionEpoch()) session = null;
     } catch {
-      return res.status(503).json({ authenticated: false, error: "Authentication is temporarily unavailable." });
+      return res.status(503).json({ authenticated: false, error: "Sign-in is unavailable right now. Please try again shortly." });
     }
   }
   if (session?.staff_id) {
@@ -942,7 +962,7 @@ async function handleAuthMe(req, res) {
         session = { ...session, ...staff, role };
       }
     } catch {
-      return res.status(503).json({ authenticated: false, error: "Authentication is temporarily unavailable." });
+      return res.status(503).json({ authenticated: false, error: "Sign-in is unavailable right now. Please try again shortly." });
     }
   } else if (session && (role !== "super_admin" || String(session.email || "").toLowerCase() !== ADMIN_EMAIL)) {
     session = null;
@@ -1235,6 +1255,15 @@ app.post("/api/register", registerLimiter, async (req, res) => {
       return res.status(404).json({ success: false, error: "Event not found." });
     }
     const event = eventRows[0];
+
+    if (isDateExpired(event.event_date)) {
+      await conn.rollback();
+      return res.status(400).json({
+        success: false,
+        ended: true,
+        error: "Registration has closed because this event has already ended."
+      });
+    }
 
     let regStatus = "confirmed";
     let confirmedBefore = 0;
@@ -1737,11 +1766,13 @@ app.put("/api/update-event/:id", requireEventAdmin((req) => req.params.id), asyn
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
 
-  const { data, error } = validateEventPayload(req.body);
-  if (error) return res.status(400).json({ success: false, error });
-  if (req.admin.role !== "super_admin") data.club_id = req.admin.club_id;
-
   try {
+    const [existingRows] = await db.query("SELECT event_date FROM events WHERE event_id = ? LIMIT 1", [id]);
+    const existingDate = existingRows[0]?.event_date ? calendarDate(existingRows[0].event_date) : "";
+    const { data, error } = validateEventPayload(req.body, { existingDate });
+    if (error) return res.status(400).json({ success: false, error });
+    if (req.admin.role !== "super_admin") data.club_id = req.admin.club_id;
+
     if (data.club_id === null) {
       const [defaults] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
       data.club_id = defaults[0]?.club_id ?? null;
@@ -2171,6 +2202,12 @@ app.post("/api/promo-codes", requireAdmin, async (req, res) => {
   }
   if (expires_at && !isValidDate(expires_at)) {
     return res.status(400).json({ success: false, error: "Expiry must be a valid date." });
+  }
+  if (expires_at && expires_at < getTodayDateString()) {
+    return res.status(400).json({ success: false, error: "Promo expiry date cannot be in the past." });
+  }
+  if (expires_at && expires_at > getMaxFutureDateString(5)) {
+    return res.status(400).json({ success: false, error: "Promo expiry date cannot be more than 5 years in the future." });
   }
 
   try {

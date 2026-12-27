@@ -163,18 +163,42 @@ function formatTime12h(timeStr) {
   return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
 }
 
+function parseLocalDate(dateStr) {
+  if (!dateStr) return null;
+  if (dateStr instanceof Date) return Number.isNaN(dateStr.getTime()) ? null : dateStr;
+  const raw = String(dateStr).trim();
+  const isoDay = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDay) {
+    const d = new Date(Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function getTodayInputDate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function getMaxInputDate(yearsAhead = 5) {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + yearsAhead);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function formatDateLong(dateStr, timeStr = "") {
   if (!dateStr) return "TBD";
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
+  const d = parseLocalDate(dateStr);
+  if (!d) return dateStr;
   const base = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   return timeStr ? `${base} • ${formatTime12h(timeStr)}` : base;
 }
 
 function formatDateShort(dateStr) {
   if (!dateStr) return "TBD";
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
+  const d = parseLocalDate(dateStr);
+  if (!d) return dateStr;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -186,8 +210,8 @@ function formatDateTime(dateStr) {
 }
 
 function getMonthDay(dateStr) {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return { month: "TBD", day: "--" };
+  const d = parseLocalDate(dateStr);
+  if (!d) return { month: "TBD", day: "--" };
   return {
     month: d.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
     day: String(d.getDate()).padStart(2, "0")
@@ -195,17 +219,17 @@ function getMonthDay(dateStr) {
 }
 
 function toDateInputValue(dateStr) {
-  if (!dateStr) return "";
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return "";
+  const d = parseLocalDate(dateStr);
+  if (!d) return "";
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function isUpcomingEvent(dateStr) {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return true;
+  const d = parseLocalDate(dateStr);
+  if (!d) return true;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
   return d >= today;
 }
 
@@ -740,7 +764,7 @@ function renderPortalGrid(list, container) {
               <span class="date-chip-day">${day}</span>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
-              <span class="cover-pill ${cap.isFull ? "sold-out" : ""}">${pillText}</span>
+              <span class="cover-pill ${!isUpcomingEvent(ev.event_date) ? "sold-out" : cap.isFull ? "sold-out" : ""}">${!isUpcomingEvent(ev.event_date) ? "Event Ended" : pillText}</span>
               <button type="button" class="bookmark-btn ${isSaved ? "saved" : ""}" title="${isSaved ? "Remove bookmark" : "Save event"}" aria-label="Save event" onclick="toggleSavedEvent(${ev.event_id}, this)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="${isSaved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
               </button>
@@ -772,7 +796,9 @@ function renderPortalGrid(list, container) {
               <a href="admin.html?manage=${ev.event_id}" class="btn btn-ghost btn-sm card-manage-btn" style="display:none;">Manage</a>
             </div>
             ${
-              cap.isFull
+              !isUpcomingEvent(ev.event_date)
+                ? `<button type="button" class="btn btn-secondary btn-sm" disabled style="opacity:0.65; cursor:not-allowed;">Event Ended</button>`
+                : cap.isFull
                 ? `<a href="booking.html?event_id=${ev.event_id}&waitlist=1" class="btn btn-secondary btn-sm">Join Waitlist ${ICONS.arrowRight}</a>`
                 : `<a href="booking.html?event_id=${ev.event_id}" class="btn btn-dark btn-sm">Register ${ICONS.arrowRight}</a>`
             }
@@ -1084,10 +1110,16 @@ async function initEventDetailPage() {
 
     const regBtn = document.getElementById("registerBtn");
     const goToUrl = (u) => (typeof window.navigate3D === "function" ? window.navigate3D(u) : (window.location.href = u));
-    if (cap.isFull) {
+    if (!isUpcomingEvent(ev.event_date)) {
+      regBtn.disabled = true;
+      regBtn.innerHTML = `Event Ended`;
+      regBtn.onclick = null;
+    } else if (cap.isFull) {
+      regBtn.disabled = false;
       regBtn.innerHTML = `Join Waitlist ${ICONS.arrowRight}`;
       regBtn.onclick = () => goToUrl(`booking.html?event_id=${ev.event_id}&waitlist=1`);
     } else {
+      regBtn.disabled = false;
       regBtn.onclick = () => goToUrl(`booking.html?event_id=${ev.event_id}`);
     }
 
@@ -1463,7 +1495,19 @@ function populateBookingSummary(ev) {
   const promoGroup = document.getElementById("promoCodeGroup");
   if (promoGroup) promoGroup.style.display = feeNum > 0 ? "flex" : "none";
 
-  if (cap.isFull) {
+  if (!isUpcomingEvent(ev.event_date)) {
+    if (pill) pill.textContent = "Event Ended";
+    const box = document.getElementById("formAlert");
+    if (box) {
+      box.className = "form-alert show error";
+      box.innerHTML = `${ICONS.alertCircle} <span>Registration has closed because this event has already ended. <a href="index.html" style="text-decoration:underline; font-weight:600;">Browse upcoming events</a>.</span>`;
+    }
+    const submitBtn = document.getElementById("regSubmitBtn");
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Event Ended";
+    }
+  } else if (cap.isFull) {
     if (pill) pill.textContent = "Waitlist Open";
     enableWaitlistMode();
   }
@@ -1531,6 +1575,7 @@ function renderDigitalPass(payload, result) {
 
   formCard.style.display = "none";
   passCard.style.display = "block";
+  document.body.classList.add("print-pass-ready");
   if (typeof window.enhanceDigitalPassEnterprise === "function") {
     window.enhanceDigitalPassEnterprise(result);
   }
@@ -1617,7 +1662,7 @@ function initAdminAuth() {
       if (errBox) errBox.className = "form-alert";
       const orig = submitBtn.textContent;
       submitBtn.disabled = true;
-      submitBtn.innerHTML = `<span class="spinner"></span> Verifying...`;
+      submitBtn.innerHTML = `<span class="spinner"></span> Signing you in...`;
 
       try {
         const emailVal = document.getElementById("adminEmailInput")?.value.trim() || "";
@@ -1647,7 +1692,7 @@ function initAdminAuth() {
         }
       } catch {
         errBox.className = "form-alert show error";
-        errBox.innerHTML = `${ICONS.alertCircle} <span>Unable to connect to authentication server.</span>`;
+        errBox.innerHTML = `${ICONS.alertCircle} <span>We couldn't sign you in just now. Check your connection and try again.</span>`;
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = orig;
@@ -1956,8 +2001,22 @@ window.openPaymentModal = function (regId) {
 function initPromoForm() {
   const form = document.getElementById("promoForm");
   if (!form) return;
+  const promoExpiresInput = document.getElementById("promoExpires");
+  if (promoExpiresInput) {
+    promoExpiresInput.min = getTodayInputDate();
+    promoExpiresInput.max = getMaxInputDate(5);
+  }
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const expVal = promoExpiresInput?.value || "";
+    if (expVal && expVal < getTodayInputDate()) {
+      setInlineMessage("promoFormMsg", "Promo expiry date cannot be in the past.", "error");
+      return;
+    }
+    if (expVal && expVal > getMaxInputDate(5)) {
+      setInlineMessage("promoFormMsg", "Promo expiry date cannot be more than 5 years ahead.", "error");
+      return;
+    }
     const btn = document.getElementById("promoSubmitBtn");
     const orig = btn.textContent;
     btn.disabled = true;
@@ -2059,9 +2118,16 @@ function bindAdminModals() {
 
   window.openCreateEventModal = function () {
     adminState.editingEventId = null;
+    adminState.editingOriginalDate = "";
     document.getElementById("eventModalTitle").textContent = "Create New Event";
     document.getElementById("eventSubmitBtn").textContent = "Create Event";
     document.getElementById("eventForm").reset();
+    clearInlineMessage("eventFormMsg");
+    const dateInput = document.getElementById("eventDate");
+    if (dateInput) {
+      dateInput.min = getTodayInputDate();
+      dateInput.max = getMaxInputDate(5);
+    }
     document.getElementById("eventTime").value = "10:00";
     document.getElementById("eventCategory").value = "General";
     document.getElementById("eventFee").value = "0";
@@ -2081,6 +2147,27 @@ function bindAdminModals() {
 
   document.getElementById("eventForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const chosenDate = document.getElementById("eventDate").value;
+    const todayStr = getTodayInputDate();
+    const maxDateStr = getMaxInputDate(5);
+    const unchangedValidPast = Boolean(
+      adminState.editingEventId !== null &&
+      adminState.editingOriginalDate &&
+      chosenDate === adminState.editingOriginalDate &&
+      Number(chosenDate.slice(0, 4)) >= 2020
+    );
+    if (!chosenDate || !/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
+      setInlineMessage("eventFormMsg", "Please choose a valid event date.", "error");
+      return;
+    }
+    if (!unchangedValidPast && chosenDate < todayStr) {
+      setInlineMessage("eventFormMsg", `Event date cannot be in the past. Pick ${todayStr} or later.`, "error");
+      return;
+    }
+    if (chosenDate > maxDateStr) {
+      setInlineMessage("eventFormMsg", `Event date cannot be more than 5 years ahead (max ${maxDateStr}).`, "error");
+      return;
+    }
     const payload = {
       event_name: document.getElementById("eventName").value.trim(),
       location: document.getElementById("location").value.trim(),
@@ -2842,11 +2929,20 @@ window.cloneEvent = function (id) {
   const ev = adminState.events.find((e) => Number(e.event_id) === Number(id));
   if (!ev) return;
   adminState.editingEventId = null;
+  adminState.editingOriginalDate = "";
+  clearInlineMessage("eventFormMsg");
   document.getElementById("eventModalTitle").textContent = "Clone Event";
   document.getElementById("eventSubmitBtn").textContent = "Create Cloned Event";
   document.getElementById("eventName").value = `${ev.event_name} (Copy)`;
   document.getElementById("location").value = ev.location || "";
-  document.getElementById("eventDate").value = toDateInputValue(ev.event_date);
+  const cloneDateInput = document.getElementById("eventDate");
+  const todayStr = getTodayInputDate();
+  const clonedDate = toDateInputValue(ev.event_date);
+  if (cloneDateInput) {
+    cloneDateInput.min = todayStr;
+    cloneDateInput.max = getMaxInputDate(5);
+    cloneDateInput.value = clonedDate && clonedDate >= todayStr ? clonedDate : todayStr;
+  }
   document.getElementById("eventTime").value = ev.event_time || "10:00";
   document.getElementById("eventCategory").value = ev.category || "General";
   document.getElementById("eventFee").value = Number(ev.fee || 0);
@@ -2891,11 +2987,20 @@ window.openEditEventModal = function (id) {
   const ev = adminState.events.find((e) => Number(e.event_id) === Number(id));
   if (!ev) return;
   adminState.editingEventId = ev.event_id;
+  clearInlineMessage("eventFormMsg");
   document.getElementById("eventModalTitle").textContent = "Edit Event";
   document.getElementById("eventSubmitBtn").textContent = "Save Changes";
   document.getElementById("eventName").value = ev.event_name || "";
   document.getElementById("location").value = ev.location || "";
-  document.getElementById("eventDate").value = toDateInputValue(ev.event_date);
+  const editDateInput = document.getElementById("eventDate");
+  const origDate = toDateInputValue(ev.event_date);
+  adminState.editingOriginalDate = origDate;
+  if (editDateInput) {
+    const todayStr = getTodayInputDate();
+    editDateInput.min = origDate && Number(origDate.slice(0, 4)) >= 2020 && origDate < todayStr ? origDate : todayStr;
+    editDateInput.max = getMaxInputDate(5);
+    editDateInput.value = origDate;
+  }
   document.getElementById("eventTime").value = ev.event_time || "10:00";
   document.getElementById("eventCategory").value = ev.category || "General";
   document.getElementById("eventFee").value = Number(ev.fee || 0);

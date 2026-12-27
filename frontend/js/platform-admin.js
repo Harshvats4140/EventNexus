@@ -28,14 +28,14 @@
   };
 
   const meta = {
-    overview: ["Platform overview", "Live health, metrics, and recent events across every workspace."],
-    workspaces: ["Workspaces", "Create, edit, and manage organizer portals across EventNexus."],
-    organizers: ["Organizers & Staff", "Bulk manage organizer accounts, roles, access status, and password resets."],
-    events: ["All Events", "Inspect, bulk-move workspaces, export, or remove events platform-wide."],
-    attendees: ["Attendees", "Full details, bulk check-in, bulk removal, and MailPilot CSV exports."],
+    overview: ["Platform overview", "Everything happening across EventNexus."],
+    workspaces: ["Workspaces", "Set up and manage organizer portals."],
+    organizers: ["Organizers & Staff", "Manage team accounts and access."],
+    events: ["All Events", "Review, move, download, or remove events."],
+    attendees: ["Attendees", "Manage attendee lists and arrivals."],
     support: ["Support", "Handle, resolve, or remove public support requests."],
-    operations: ["Site Operations", "Sitewide banners, maintenance mode, security revocation, cache, backups & webhooks."],
-    activity: ["Activity Log", "Plain-English timeline of every login, event, registration, and admin action."]
+    operations: ["Site settings", "Manage public notices, sign-ins, backups, and event alerts."],
+    activity: ["Recent activity", "See who signed in and what changed."]
   };
 
   const $ = (id) => document.getElementById(id);
@@ -53,6 +53,34 @@
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   };
 
+  const formatEventSchedule = (dateVal, timeVal) => {
+    if (!dateVal) return "TBD";
+    const raw = String(dateVal).trim();
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw;
+    const datePart = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    if (!timeVal) return datePart;
+    const [hRaw, minRaw] = String(timeVal).split(":");
+    const h = Number(hRaw);
+    const min = Number(minRaw || 0);
+    if (Number.isNaN(h)) return `${datePart} • ${timeVal}`;
+    const suffix = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return `${datePart} • ${h12}:${String(min).padStart(2, "0")} ${suffix}`;
+  };
+
+  const isPastEventDate = (dateVal) => {
+    if (!dateVal) return false;
+    const m = String(dateVal).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(dateVal);
+    if (Number.isNaN(d.getTime())) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    d.setHours(0, 0, 0, 0);
+    return d < today;
+  };
+
   const timeAgo = (value) => {
     if (!value) return "—";
     const d = new Date(String(value).replace(" ", "T"));
@@ -64,12 +92,21 @@
     return `${Math.floor(sec / 86400)}d ago`;
   };
 
+  function friendlyError(message) {
+    const text = String(message || "").trim();
+    if (!text) return "We couldn't complete that. Please try again.";
+    if (/\b(api|json|sql|database|backend|server|http|webhook|smtp|endpoint|cache|internal|exception|token|stack trace|unauthorized|forbidden|csrf)\b/i.test(text)) {
+      return "We couldn't complete that. Please try again.";
+    }
+    return text;
+  }
+
   const setMessage = (message, type = "info") => {
     const el = $("platformGlobalMessage");
     if (!el) return;
     el.hidden = !message;
     el.className = `platform-global-message ${type}`;
-    el.textContent = message || "";
+    el.textContent = message && type === "error" ? friendlyError(message) : (message || "");
   };
 
   function downloadCsv(filename, headers, rows) {
@@ -91,13 +128,13 @@
 
     const map = {
       ADMIN_LOGIN: { cat: "security", label: "Sign In", tone: "badge-success", summary: `${actor} signed in to their account.` },
-      LOGIN_FAILED: { cat: "security", label: "Failed Sign-In", tone: "badge-warning", summary: rawDetails || `A wrong password was entered for ${actor}.` },
-      LOGIN_LOCKED: { cat: "security", label: "Login Blocked", tone: "badge-danger", summary: rawDetails || `Temporarily blocked sign-in for ${actor} after too many failed tries.` },
-      PASSWORD_RESET_REQUESTED: { cat: "security", label: "Password Reset", tone: "badge-warning", summary: `${actor} requested a 6-digit password reset code.` },
+      LOGIN_FAILED: { cat: "security", label: "Sign-In Didn't Work", tone: "badge-warning", summary: "Someone entered the wrong email or password." },
+      LOGIN_LOCKED: { cat: "security", label: "Sign-In Paused", tone: "badge-danger", summary: "Sign-in was paused after several incorrect tries." },
+      PASSWORD_RESET_REQUESTED: { cat: "security", label: "Password Help", tone: "badge-warning", summary: `${actor} asked to reset their password.` },
       PASSWORD_RESET_COMPLETED: { cat: "security", label: "Password Changed", tone: "badge-success", summary: `${actor} successfully reset their password.` },
       PASSWORD_CHANGED: { cat: "security", label: "Password Updated", tone: "badge-success", summary: `${actor} changed their account password.` },
-      ADMIN_PASSWORD_RESET: { cat: "security", label: "Admin Reset", tone: "badge-warning", summary: rawDetails || `Platform owner reset a staff password.` },
-      SESSIONS_REVOKED: { cat: "security", label: "Sessions Revoked", tone: "badge-danger", summary: `${actor} signed out all active devices across EventNexus.` },
+      ADMIN_PASSWORD_RESET: { cat: "security", label: "Password Changed", tone: "badge-warning", summary: "A team member's password was changed by the platform owner." },
+      SESSIONS_REVOKED: { cat: "security", label: "Everyone Signed Out", tone: "badge-danger", summary: `${actor} signed everyone out of EventNexus.` },
       ORGANIZER_SIGNUP: { cat: "security", label: "New Organizer", tone: "badge-accent", summary: rawDetails || `${actor} created a new organizer account.` },
       STAFF_ROLE_CHANGED: { cat: "admin", label: "Role Changed", tone: "badge-accent", summary: rawDetails || `Updated a team member's role.` },
       BULK_STAFF_STATUS: { cat: "admin", label: "Bulk Account Update", tone: "badge-accent", summary: rawDetails || `Updated status for multiple accounts.` },
@@ -109,10 +146,10 @@
       BULK_EVENTS_REASSIGNED: { cat: "events", label: "Events Moved", tone: "badge-accent", summary: rawDetails || `Moved multiple events to another workspace.` },
       REGISTRATION_CREATED: { cat: "attendees", label: "New Registration", tone: "badge-success", summary: rawDetails || `A participant registered for an event.` },
       ATTENDEE_CHECKED_IN: { cat: "attendees", label: "Checked In", tone: "badge-success", summary: rawDetails || `An attendee was checked in at the venue.` },
-      BULK_CHECKIN: { cat: "attendees", label: "Bulk Check-In", tone: "badge-success", summary: rawDetails || `Checked in multiple attendees at once.` },
+      BULK_CHECKIN: { cat: "attendees", label: "Arrivals Marked", tone: "badge-success", summary: rawDetails || `Marked several attendees as arrived.` },
       BULK_UNCHECKIN: { cat: "attendees", label: "Check-In Reverted", tone: "badge-warning", summary: rawDetails || `Reverted check-in for multiple attendees.` },
       BULK_REGISTRATIONS_DELETED: { cat: "attendees", label: "Bulk Removed", tone: "badge-danger", summary: rawDetails || `Removed multiple registrations in bulk.` },
-      ATTENDEES_IMPORTED: { cat: "attendees", label: "CSV Import", tone: "badge-accent", summary: rawDetails || `Imported attendees from a CSV file.` },
+      ATTENDEES_IMPORTED: { cat: "attendees", label: "Attendees Added", tone: "badge-accent", summary: rawDetails || `Added attendees from a spreadsheet.` },
       PAYMENT_RECORDED: { cat: "payments", label: "Payment Received", tone: "badge-success", summary: rawDetails || `Recorded an attendee ticket payment.` },
       PROMO_CREATED: { cat: "payments", label: "Promo Created", tone: "badge-accent", summary: rawDetails || `Created a new discount promo code.` },
       PROMO_TOGGLED: { cat: "payments", label: "Promo Updated", tone: "badge-neutral", summary: rawDetails || `Paused or activated a promo code.` },
@@ -124,8 +161,8 @@
       SUPPORT_BULK_RESOLVED: { cat: "support", label: "Tickets Resolved", tone: "badge-success", summary: rawDetails || `Marked open support tickets resolved.` },
       NEWSLETTER_SUBSCRIBED: { cat: "support", label: "New Subscriber", tone: "badge-success", summary: rawDetails || `A visitor subscribed to Event Alerts.` },
       PLATFORM_SETTINGS_UPDATED: { cat: "admin", label: "Site Controls", tone: "badge-accent", summary: rawDetails || `Updated site banner or maintenance settings.` },
-      CACHE_CLEARED: { cat: "admin", label: "Cache Cleared", tone: "badge-neutral", summary: `Cleared the server's fast response cache.` },
-      PLATFORM_BACKUP: { cat: "admin", label: "Backup Exported", tone: "badge-accent", summary: `${actor} downloaded a full JSON platform backup.` }
+      CACHE_CLEARED: { cat: "admin", label: "Public Pages Refreshed", tone: "badge-neutral", summary: `Refreshed information shown on public pages.` },
+      PLATFORM_BACKUP: { cat: "admin", label: "Backup Downloaded", tone: "badge-accent", summary: `${actor} downloaded a complete platform backup.` }
     };
 
     const hit = map[action];
@@ -195,17 +232,23 @@
     $("platformCheckedInCount").textContent = `${checked.toLocaleString()} checked in`;
 
     if (state.health) {
+      const platformReady = state.health.status === "ok";
+      const eventDataReady = state.health.db === "connected";
+      const uptimeMinutes = Math.max(0, Math.round(Number(state.health.uptime_sec || 0) / 60));
+      const hours = Math.floor(uptimeMinutes / 60);
+      const minutes = uptimeMinutes % 60;
       $("platformHealthStrip").innerHTML = `
-        <div><span>Database</span><strong class="badge badge-success">${escapeHtml(state.health.db || "connected")}</strong></div>
-        <div><span>Worker node</span><strong class="mono">${escapeHtml(state.health.instance_id || `PID ${state.health.worker_pid}`)}</strong></div>
-        <div><span>Memory / Uptime</span><strong>${Number(state.health.memory_mb || 0)} MB · ${Math.round(Number(state.health.uptime_sec || 0) / 60)}m</strong></div>
-        <div><span>Payments / Mailer</span><strong>${escapeHtml(state.health.payments || "sandbox")} · ${escapeHtml(state.health.mailer || "disabled")}</strong></div>
+        <div><span>Platform</span><strong class="badge ${platformReady ? "badge-success" : "badge-warning"}">${platformReady ? "Running smoothly" : "Needs attention"}</strong></div>
+        <div><span>Event information</span><strong class="badge ${eventDataReady ? "badge-success" : "badge-warning"}">${eventDataReady ? "Available" : "Unavailable"}</strong></div>
+        <div><span>Running for</span><strong>${hours ? `${hours} hr ` : ""}${minutes} min</strong></div>
       `;
+    } else {
+      $("platformHealthStrip").innerHTML = `<div><span>Platform</span><strong class="badge badge-warning">Status unavailable</strong></div>`;
     }
 
     const recent = [...state.events].sort((a, b) => new Date(b.event_date) - new Date(a.event_date)).slice(0, 10);
     $("platformOverviewEvents").innerHTML = recent.length
-      ? recent.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong></td><td>${escapeHtml(event.club_name || "Ascent Circle")}</td><td>${escapeHtml(formatDate(`${event.event_date || ""} ${event.event_time || ""}`))}</td><td>${Number(event.registered_count || 0).toLocaleString()}</td><td>${Number(event.checked_in_count || 0).toLocaleString()}</td></tr>`).join("")
+      ? recent.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong></td><td>${escapeHtml(event.club_name || "Ascent Circle")}</td><td>${escapeHtml(formatEventSchedule(event.event_date, event.event_time))}${isPastEventDate(event.event_date) ? ' <span class="badge badge-neutral" style="margin-left:4px;">Ended</span>' : ""}</td><td>${Number(event.registered_count || 0).toLocaleString()}</td><td>${Number(event.checked_in_count || 0).toLocaleString()}</td></tr>`).join("")
       : `<tr><td colspan="5" class="platform-empty">No events found.</td></tr>`;
 
     const wsOptions = state.workspaces.map((w) => `<option value="${Number(w.club_id)}">${escapeHtml(w.name)}</option>`).join("");
@@ -273,7 +316,7 @@
             <td><input type="checkbox" data-select-event="${id}" ${checked} aria-label="Select ${escapeHtml(e.event_name)}"></td>
             <td><strong>${escapeHtml(e.event_name)}</strong><div class="cell-secondary">${escapeHtml(e.category || "General")} · ${Number(e.fee || 0) > 0 ? `INR ${Number(e.fee).toFixed(0)}` : "Free"}</div></td>
             <td>${escapeHtml(e.club_name || "Ascent Circle")}</td>
-            <td>${escapeHtml(formatDate(`${e.event_date || ""} ${e.event_time || ""}`))}</td>
+            <td>${escapeHtml(formatEventSchedule(e.event_date, e.event_time))}${isPastEventDate(e.event_date) ? '<div class="cell-secondary"><span class="badge badge-neutral">Ended</span></div>' : ""}</td>
             <td>${escapeHtml(e.location)}</td>
             <td>${Number(e.registered_count || 0).toLocaleString()} / ${Number(e.max_slots || 0) || "Open"}</td>
             <td>${Number(e.checked_in_count || 0).toLocaleString()}</td>
@@ -359,12 +402,12 @@
     }
 
     $("platformWebhookList").innerHTML = state.webhooks.length
-      ? state.webhooks.map((h) => `<article class="platform-support-item"><div class="platform-support-main"><div class="platform-support-meta"><strong>${escapeHtml(h.name)}</strong><span class="badge badge-neutral">${escapeHtml(h.channel_type)}</span><span class="badge ${Number(h.active) ? "badge-success" : "badge-neutral"}">${Number(h.active) ? "Active" : "Disabled"}</span></div><p>${escapeHtml(h.url_hint || "HTTPS webhook configured")} · ${escapeHtml(h.events_csv || "Default events")}</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-test-webhook="${Number(h.webhook_id)}">Test</button><button class="btn btn-secondary btn-sm danger" type="button" data-delete-webhook="${Number(h.webhook_id)}">Delete</button></div></article>`).join("")
-      : `<p class="platform-empty">No webhooks configured.</p>`;
+      ? state.webhooks.map((h) => `<article class="platform-support-item"><div class="platform-support-main"><div class="platform-support-meta"><strong>${escapeHtml(h.name)}</strong><span class="badge badge-neutral">${escapeHtml(h.channel_type)}</span><span class="badge ${Number(h.active) ? "badge-success" : "badge-neutral"}">${Number(h.active) ? "Active" : "Disabled"}</span></div><p>${escapeHtml(h.url_hint || "Secure destination saved")} · ${"Regular event updates"}</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-test-webhook="${Number(h.webhook_id)}">Test</button><button class="btn btn-secondary btn-sm danger" type="button" data-delete-webhook="${Number(h.webhook_id)}">Delete</button></div></article>`).join("")
+      : `<p class="platform-empty">No event alerts set up.</p>`;
 
     if (state.reminders) {
       const counts = Object.fromEntries((state.reminders.breakdown || []).map((i) => [i.reminder_type, Number(i.count || 0)]));
-      $("platformReminderStats").innerHTML = `<div><span>Email delivery</span><strong class="badge ${state.reminders.mailer_configured ? "badge-success" : "badge-warning"}">${state.reminders.mailer_configured ? "Configured" : "SMTP not configured"}</strong></div><div><span>24-hour reminders sent</span><strong>${counts["24h"] || 0}</strong></div><div><span>1-hour reminders sent</span><strong>${counts["1h"] || 0}</strong></div><div><span>Post-event messages sent</span><strong>${counts.post_event || 0}</strong></div>`;
+      $("platformReminderStats").innerHTML = `<div><span>Email reminders</span><strong class="badge ${state.reminders.mailer_configured ? "badge-success" : "badge-warning"}">${state.reminders.mailer_configured ? "Ready" : "Not set up"}</strong></div><div><span>Day-before reminders sent</span><strong>${counts["24h"] || 0}</strong></div><div><span>Hour-before reminders sent</span><strong>${counts["1h"] || 0}</strong></div><div><span>After-event messages sent</span><strong>${counts.post_event || 0}</strong></div>`;
     }
 
     $("platformNewsletterList").innerHTML = state.newsletter.length
@@ -397,6 +440,7 @@
     setMessage("Refreshing platform data…", "info");
     const paths = ["/admin/events", "/all-data", "/staff", "/clubs", "/audit-logs", "/support", "/webhooks", "/reminders/stats", "/newsletter", "/platform/settings", "/health"];
     const results = await Promise.allSettled(paths.map(async (p) => readJson(await api(p))));
+    const failedCount = results.filter((result) => result.status === "rejected").length;
     results.forEach((result, i) => {
       if (result.status !== "fulfilled") return;
       const v = result.value;
@@ -419,8 +463,12 @@
     if ($("eventsSelectAll")) $("eventsSelectAll").checked = false;
     if ($("staffSelectAll")) $("staffSelectAll").checked = false;
     renderAll();
-    setMessage(`Platform data refreshed at ${new Date().toLocaleTimeString()}.`, "success");
-    setTimeout(() => { if ($("platformGlobalMessage").textContent.startsWith("Platform data refreshed")) setMessage(""); }, 3000);
+    const statusMessage = failedCount
+      ? "Some information couldn't be loaded. Refresh the page and try again."
+      : "Everything is up to date.";
+    setMessage(statusMessage, failedCount ? "error" : "success");
+    setTimeout(() => { if ($("platformGlobalMessage").textContent === statusMessage) setMessage(""); }, 4000);
+    return failedCount;
   }
 
   async function openPlatformConsole(user) {
@@ -428,7 +476,8 @@
     $("platformAdminName").textContent = user.name || user.email || "Platform Owner";
     $("platformAuthGate").classList.add("hidden");
     $("platformApp").hidden = false;
-    await loadData();
+    const failedCount = await loadData();
+    if (!failedCount) setMessage(`Welcome back, ${user.name || "administrator"}. You're signed in.`, "success");
   }
 
   async function checkExistingSession() {
@@ -445,7 +494,7 @@
 
   function setLoginMessage(message, type) {
     const el = $("platformLoginMessage");
-    el.textContent = message || "";
+    el.textContent = message && type === "error" ? friendlyError(message) : (message || "");
     el.className = message ? `form-alert show ${type}` : "form-alert";
   }
 
@@ -455,7 +504,7 @@
     const button = $("platformLoginButton");
     button.disabled = true;
     const original = button.textContent;
-    button.textContent = "Verifying…";
+    button.textContent = "Signing you in...";
     try {
       const response = await api("/admin/login", {
         method: "POST",
@@ -475,7 +524,8 @@
       $("platformAdminPassword").value = "";
       await openPlatformConsole(data);
     } catch (error) {
-      setLoginMessage(error.message || "Unable to connect to authentication server.", "error");
+      const isConnectionIssue = error instanceof TypeError || error instanceof SyntaxError || error.message === "Failed to fetch";
+      setLoginMessage(isConnectionIssue ? "We couldn't sign you in just now. Check your connection and try again." : friendlyError(error.message || "We couldn't sign you in. Please try again."), "error");
     } finally {
       button.disabled = false;
       button.textContent = original;
@@ -554,9 +604,9 @@
         await readJson(await api(`/support/${Number(button.dataset.deleteTicket)}`, { method: "DELETE" }));
       } else if (button.dataset.testWebhook) {
         const result = await readJson(await api(`/webhooks/${Number(button.dataset.testWebhook)}/test`, { method: "POST" }));
-        setMessage(result.success ? "Webhook test delivered." : result.error || "Webhook test failed.", result.success ? "success" : "error");
+        setMessage(result.success ? "Event alert sent." : "We could not send that alert. Please try again.", result.success ? "success" : "error");
       } else if (button.dataset.deleteWebhook) {
-        if (!window.confirm("Delete this webhook integration?")) return;
+        if (!window.confirm("Remove this event alert?")) return;
         await readJson(await api(`/webhooks/${Number(button.dataset.deleteWebhook)}`, { method: "DELETE" }));
       }
       await loadData();
@@ -598,7 +648,7 @@
         $("platformWorkspaceDialog").close();
         setMessage("Workspace updated.", "success");
         await loadData();
-      } catch (err) { $("platformWorkspaceEditMessage").textContent = err.message; }
+      } catch (err) { $("platformWorkspaceEditMessage").textContent = friendlyError(err.message); }
     });
     $("platformWorkspaceDialogClose").addEventListener("click", () => $("platformWorkspaceDialog").close());
     $("platformWorkspaceDialogCancel").addEventListener("click", () => $("platformWorkspaceDialog").close());
@@ -629,7 +679,7 @@
       try {
         await readJson(await api("/webhooks", { method: "POST", body: JSON.stringify({ name: $("platformWebhookName").value.trim(), channel_type: $("platformWebhookType").value, url: $("platformWebhookUrl").value.trim() }) }));
         e.currentTarget.reset();
-        setMessage("Webhook saved.", "success");
+        setMessage("Event alert saved.", "success");
         await loadData();
       } catch (err) { setMessage(err.message, "error"); }
     });
@@ -768,7 +818,7 @@
     const doClearCache = async () => {
       try {
         await readJson(await api("/platform/cache/clear", { method: "POST" }));
-        setMessage("API response cache cleared immediately.", "success");
+        setMessage("Public page information refreshed.", "success");
       } catch (err) { setMessage(err.message, "error"); }
     };
     $("platformClearCacheBtn")?.addEventListener("click", doClearCache);
@@ -795,7 +845,7 @@
         a.download = `eventnexus-backup-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
-        setMessage("Full JSON platform backup downloaded.", "success");
+        setMessage("Complete platform backup downloaded.", "success");
       } catch (err) { setMessage(err.message, "error"); }
     });
 
@@ -803,7 +853,7 @@
       try {
         const res = await readJson(await api("/reminders/run", { method: "POST" }));
         const s = res.stats || {};
-        setMessage(s.mailerConfigured ? `Sent ${s.sent_24h || 0} (24h), ${s.sent_1h || 0} (1h), ${s.sent_post || 0} (post-event).` : "SMTP not configured — use MailPilot (mailpilot.cv) for participant campaigns.", s.mailerConfigured ? "success" : "info");
+        setMessage(s.mailerConfigured ? `Sent ${s.sent_24h || 0} day-before, ${s.sent_1h || 0} hour-before, and ${s.sent_post || 0} after-event reminders.` : "Email reminders aren't set up yet. Use MailPilot to send participant updates.", s.mailerConfigured ? "success" : "info");
         await loadData();
       } catch (err) { setMessage(err.message, "error"); }
     });
@@ -814,7 +864,7 @@
     });
 
     $("platformExportLogsBtn")?.addEventListener("click", () => {
-      if (!state.audit.length) return setMessage("No logs to export.", "info");
+      if (!state.audit.length) return setMessage("No activity to download.", "info");
       downloadCsv("eventnexus-activity-log.csv", ["Time", "Category", "Summary", "Actor"], state.audit.map((e) => { const h = humanizeAuditEntry(e); return [formatDate(e.created_at), h.label, h.summary, e.actor || "System"]; }));
     });
 
