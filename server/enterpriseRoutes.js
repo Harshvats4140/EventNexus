@@ -97,7 +97,9 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
   router.get("/clubs", async (req, res) => {
     try {
       const [rows] = await db.query(
-        `SELECT c.*, COUNT(e.event_id) AS event_count
+        `SELECT c.club_id, c.slug, c.name, c.tagline, c.accent_color,
+                CASE WHEN c.logo_data IS NOT NULL THEN CONCAT('/api/workspace-logo/', c.slug) ELSE c.logo_url END AS logo_url,
+                c.created_at, COUNT(e.event_id) AS event_count
          FROM clubs c
          LEFT JOIN events e ON e.club_id = c.club_id
          GROUP BY c.club_id
@@ -112,7 +114,12 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
   router.get("/clubs/:slug", async (req, res) => {
     const slug = String(req.params.slug || "").trim().toLowerCase();
     try {
-      const [rows] = await db.query("SELECT * FROM clubs WHERE LOWER(slug) = ?", [slug]);
+      const [rows] = await db.query(
+        `SELECT club_id, slug, name, tagline, accent_color,
+                CASE WHEN logo_data IS NOT NULL THEN CONCAT('/api/workspace-logo/', slug) ELSE logo_url END AS logo_url,
+                created_at FROM clubs WHERE LOWER(slug) = ?`,
+        [slug]
+      );
       if (rows.length === 0) return res.status(404).json({ error: "Club workspace not found." });
       res.json(rows[0]);
     } catch {
@@ -148,10 +155,42 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
   });
 
+  router.patch("/clubs/:id", requireRole(["super_admin"]), async (req, res) => {
+    const id = Number(req.params.id);
+    const name = String(req.body?.name || "").trim().slice(0, 120);
+    const slug = String(req.body?.slug || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 64);
+    const tagline = String(req.body?.tagline || "").trim().slice(0, 200) || null;
+    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(req.body?.accent_color || "")) ? req.body.accent_color : "#4f46e5";
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid workspace ID." });
+    if (name.length < 2 || slug.length < 2) return res.status(400).json({ success: false, error: "Enter a valid workspace name and portal slug." });
+    try {
+      const [existing] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [id]);
+      if (!existing.length) return res.status(404).json({ success: false, error: "Workspace not found." });
+      await db.query("UPDATE clubs SET name = ?, slug = ?, tagline = ?, accent_color = ? WHERE club_id = ?", [name, slug, tagline, accentColor, id]);
+      logAudit("CLUB_UPDATED", "club", id, `Updated workspace "${name}" (/c/${slug})`, req.admin.name);
+      res.json({ success: true, club_id: id, slug });
+    } catch (err) {
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: `Slug "${slug}" is already taken.` });
+      res.status(500).json({ success: false, error: "Failed to update workspace." });
+    }
+  });
+
   router.delete("/clubs/:id", requireRole(["super_admin"]), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid club ID." });
     try {
+      const [[counts]] = await db.query(
+        `SELECT
+           (SELECT COUNT(*) FROM events WHERE club_id = ?) AS event_count,
+           (SELECT COUNT(*) FROM staff_users WHERE club_id = ?) AS staff_count`,
+        [id, id]
+      );
+      if (Number(counts.event_count) > 0 || Number(counts.staff_count) > 0) {
+        return res.status(409).json({
+          success: false,
+          error: `Workspace still has ${Number(counts.event_count)} event(s) and ${Number(counts.staff_count)} staff account(s). Reassign or remove them before deleting the workspace.`
+        });
+      }
       await db.query("DELETE FROM clubs WHERE club_id = ?", [id]);
       logAudit("CLUB_DELETED", "club", id, `Deleted club workspace #${id}`, req.admin.name);
       res.json({ success: true });
@@ -167,14 +206,14 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
                 CASE WHEN c.logo_data IS NOT NULL THEN CONCAT('/api/workspace-logo/', c.slug) ELSE c.logo_url END AS logo_url,
                 c.custom_domain, c.custom_domain_verified, c.created_at,
                 COUNT(DISTINCT e.event_id) AS event_count,
-                COUNT(DISTINCT CASE WHEN s.role = 'volunteer' THEN s.staff_id END) AS team_count
+                COUNT(DISTINCT CASE WHEN s.staff_id <> ? THEN s.staff_id END) AS team_count
          FROM clubs c
          LEFT JOIN events e ON e.club_id = c.club_id
          LEFT JOIN staff_users s ON s.club_id = c.club_id AND s.active = 1
          WHERE c.club_id = ?
          GROUP BY c.club_id
          LIMIT 1`,
-        [req.admin.club_id]
+        [req.admin.staff_id, req.admin.club_id]
       );
       if (rows.length === 0) return res.status(404).json({ error: "Workspace not found." });
       res.json(rows[0]);
@@ -207,8 +246,11 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
     try {
       const [result] = await db.query(
-        "UPDATE clubs SET name = ?, tagline = ?, accent_color = ?, logo_url = ? WHERE club_id = ?",
-        [name, tagline || null, accentColor, logoUrl || null, req.admin.club_id]
+        `UPDATE clubs SET name = ?, tagline = ?, accent_color = ?, logo_url = ?,
+         logo_data = CASE WHEN ? IS NOT NULL THEN NULL ELSE logo_data END,
+         logo_mime = CASE WHEN ? IS NOT NULL THEN NULL ELSE logo_mime END
+         WHERE club_id = ?`,
+        [name, tagline || null, accentColor, logoUrl || null, logoUrl || null, logoUrl || null, req.admin.club_id]
       );
       if (result.affectedRows === 0) {
         const [rows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
@@ -218,6 +260,25 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       res.json({ success: true, name, tagline: tagline || null, accent_color: accentColor, logo_url: logoUrl || null });
     } catch {
       res.status(500).json({ success: false, error: "Could not save workspace settings." });
+    }
+  });
+
+  router.patch("/workspace/slug", requireRole(["organizer"]), async (req, res) => {
+    const slug = String(req.body?.slug || "").trim().toLowerCase();
+    if (slug.length < 2 || slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return res.status(400).json({ success: false, error: "Use 2–64 lowercase letters or numbers, with single hyphens between words." });
+    }
+    try {
+      const [result] = await db.query("UPDATE clubs SET slug = ? WHERE club_id = ?", [slug, req.admin.club_id]);
+      if (result.affectedRows === 0) {
+        const [rows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+        if (!rows.length) return res.status(404).json({ success: false, error: "Workspace not found." });
+      }
+      logAudit("WORKSPACE_SLUG_UPDATED", "club", req.admin.club_id, `Changed public portal slug to ${slug}`, req.admin.name);
+      res.json({ success: true, slug });
+    } catch (err) {
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "That public portal address is already in use." });
+      res.status(500).json({ success: false, error: "Could not update this portal address." });
     }
   });
 
@@ -259,7 +320,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
 
   router.patch("/workspace/domain", requireRole(["organizer"]), async (req, res) => {
     const domain = String(req.body?.domain || "").trim().toLowerCase().replace(/\.$/, "");
-    if (domain && (domain.length > 253 || !/^(?=.{1,253}$)(?!-)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain))) {
+    if (domain && (domain.length > 253 || /\.(?:local|localhost|internal|test|invalid|example)$/i.test(domain) || !/^(?=.{1,253}$)(?!-)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain))) {
       return res.status(400).json({ success: false, error: "Enter a valid domain name without a protocol, path, or port." });
     }
     try {
@@ -277,7 +338,8 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       logAudit("WORKSPACE_DOMAIN_UPDATED", "club", req.admin.club_id, domain ? `Started custom-domain verification for ${domain}` : "Removed custom domain", req.admin.name);
       res.json({ success: true, domain: domain || null, verified: false, txt_host: domain ? `_eventnexus-verify.${domain}` : null, txt_value: domain ? `eventnexus-verification=${token}` : null });
     } catch (err) {
-      res.status(400).json({ success: false, error: err.message || "Could not configure this domain." });
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "That domain is already connected to another workspace." });
+      res.status(500).json({ success: false, error: "Could not configure this domain." });
     }
   });
 
@@ -285,14 +347,18 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     try {
       const [rows] = await db.query("SELECT custom_domain, custom_domain_token FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
       if (!rows[0]?.custom_domain || !rows[0]?.custom_domain_token) return res.status(404).json({ error: "No custom domain is waiting for verification." });
+      let cnameTarget = String(process.env.CUSTOM_DOMAIN_TARGET || "").trim().toLowerCase();
+      if (!cnameTarget) {
+        try { cnameTarget = new URL(process.env.PUBLIC_APP_URL || "").hostname.toLowerCase(); } catch { cnameTarget = ""; }
+      }
       res.setHeader("Cache-Control", "no-store");
-      res.json({ txt_host: `_eventnexus-verify.${rows[0].custom_domain}`, txt_value: `eventnexus-verification=${rows[0].custom_domain_token}` });
+      res.json({ txt_host: `_eventnexus-verify.${rows[0].custom_domain}`, txt_value: `eventnexus-verification=${rows[0].custom_domain_token}`, cname_target: cnameTarget || null });
     } catch {
       res.status(500).json({ error: "Could not load the DNS verification record." });
     }
   });
 
-  router.post("/workspace/domain/verify", requireRole(["organizer"]), async (req, res) => {
+  router.post("/workspace/domain/verify", requireRole(["organizer"]), lookupLimiter, async (req, res) => {
     try {
       const [rows] = await db.query("SELECT custom_domain, custom_domain_token FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
       const workspace = rows[0];
@@ -328,10 +394,12 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
   });
 
-  router.post("/workspace/invitations", requireRole(["organizer"]), async (req, res) => {
+  router.post("/workspace/invitations", requireRole(["organizer"]), lookupLimiter, async (req, res) => {
     const name = String(req.body?.name || "").trim().slice(0, 100);
     const email = validWorkspaceEmail(req.body?.email);
+    const role = String(req.body?.role || "volunteer").trim().toLowerCase();
     if (name.length < 2 || !email) return res.status(400).json({ success: false, error: "Enter a teammate name and valid email address." });
+    if (!["organizer", "volunteer"].includes(role)) return res.status(400).json({ success: false, error: "Choose an organizer or volunteer role." });
     if (!mailer.isConfigured() && process.env.NODE_ENV === "production") {
       return res.status(503).json({ success: false, error: "Email delivery is not configured. Set SMTP settings before inviting teammates." });
     }
@@ -348,15 +416,15 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       );
       if (pending.length) return res.status(409).json({ success: false, error: "A current invitation already exists for this email." });
       const [result] = await db.query(
-        "INSERT INTO workspace_invitations (club_id, invited_by, name, email, role, token_hash, expires_at) VALUES (?, ?, ?, ?, 'volunteer', ?, ?)",
-        [req.admin.club_id, req.admin.staff_id, name, email, tokenHash, expiresAt]
+        "INSERT INTO workspace_invitations (club_id, invited_by, name, email, role, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [req.admin.club_id, req.admin.staff_id, name, email, role, tokenHash, expiresAt]
       );
       invitationId = result.insertId;
       const [rows] = await db.query("SELECT name FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
       const inviteUrl = workspaceInviteUrl(req, token);
       let sent = false;
       try {
-        sent = await mailer.sendWorkspaceInvite({ name, inviterName: req.admin.name, workspaceName: rows[0]?.name || "your workspace", email, inviteUrl, expiresAt: expiresAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) });
+        sent = await mailer.sendWorkspaceInvite({ name, inviterName: req.admin.name, workspaceName: rows[0]?.name || "your workspace", email, inviteUrl, expiresAt: expiresAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), role });
       } catch (err) {
         await db.query("UPDATE workspace_invitations SET delivery_status = 'failed', delivery_error = ? WHERE invitation_id = ?", [String(err.message || "Email delivery failed").slice(0, 300), invitationId]);
         return res.status(202).json({ success: true, invitation_id: invitationId, delivery_status: "failed", error: "The invitation is saved, but email delivery failed. Use Resend after checking SMTP." });
@@ -370,7 +438,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
   });
 
-  router.post("/workspace/invitations/:id/resend", requireRole(["organizer"]), async (req, res) => {
+  router.post("/workspace/invitations/:id/resend", requireRole(["organizer"]), lookupLimiter, async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid invitation ID." });
     if (!mailer.isConfigured()) return res.status(503).json({ success: false, error: "Configure SMTP before resending invitations." });
@@ -379,7 +447,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
     try {
       const [rows] = await db.query(
-        `SELECT i.name, i.email, c.name AS workspace_name FROM workspace_invitations i
+        `SELECT i.name, i.email, i.role, c.name AS workspace_name FROM workspace_invitations i
          JOIN clubs c ON c.club_id = i.club_id
          WHERE i.invitation_id = ? AND i.club_id = ? AND i.status = 'pending' LIMIT 1`,
         [id, req.admin.club_id]
@@ -414,7 +482,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     try {
       const [rows] = await db.query(
-        `SELECT i.name, i.email, i.expires_at, c.name AS workspace_name
+        `SELECT i.name, i.email, i.role, i.expires_at, c.name AS workspace_name
          FROM workspace_invitations i JOIN clubs c ON c.club_id = i.club_id
          WHERE i.token_hash = ? AND i.status = 'pending' AND i.expires_at > NOW() LIMIT 1`,
         [tokenHash]
@@ -442,7 +510,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
   });
 
-  router.post("/workspace/invitations/accept", async (req, res) => {
+  router.post("/workspace/invitations/accept", lookupLimiter, async (req, res) => {
     const token = String(req.body?.token || "").trim();
     const password = String(req.body?.password || "");
     if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ success: false, error: "This invitation link is invalid." });
@@ -453,7 +521,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       conn = await db.getConnection();
       await conn.beginTransaction();
       const [rows] = await conn.query(
-        `SELECT invitation_id, club_id, name, email, status, expires_at FROM workspace_invitations
+        `SELECT invitation_id, club_id, name, email, role, status, expires_at FROM workspace_invitations
          WHERE token_hash = ? LIMIT 1 FOR UPDATE`,
         [tokenHash]
       );
@@ -468,8 +536,8 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
         return res.status(409).json({ success: false, error: "An account already uses this invitation email. Sign in or ask the organizer to revoke the invite." });
       }
       const [created] = await conn.query(
-        "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'volunteer', ?, 1)",
-        [invite.name, invite.email, hashStaffPassword(password), invite.club_id]
+        "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, ?, ?, 1)",
+        [invite.name, invite.email, hashStaffPassword(password), invite.role, invite.club_id]
       );
       await conn.query("UPDATE workspace_invitations SET status = 'accepted', accepted_at = NOW() WHERE invitation_id = ?", [invite.invitation_id]);
       await conn.commit();
@@ -500,6 +568,14 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
          WHERE e.club_id = ?`,
         [req.admin.club_id]
       );
+      const [[viewSummary]] = await db.query(
+        `SELECT COALESCE(SUM(v.view_count), 0) AS views
+         FROM event_view_metrics v JOIN events e ON e.event_id = v.event_id
+         WHERE e.club_id = ? AND v.view_date >= DATE_SUB(CURDATE(), INTERVAL ${days} DAY)`,
+        [req.admin.club_id]
+      );
+      summary.views = Number(viewSummary.views || 0);
+      summary.conversion_rate = summary.views ? Number(((Number(summary.registrations || 0) / summary.views) * 100).toFixed(1)) : 0;
       const [trend] = await db.query(
         `SELECT DATE(r.reg_date) AS day, COUNT(*) AS registrations,
                 SUM(r.status = 'confirmed') AS confirmed, SUM(r.checked_in = 1) AS checked_in
@@ -508,17 +584,28 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
          GROUP BY DATE(r.reg_date) ORDER BY day ASC`,
         [req.admin.club_id]
       );
+      const [sources] = await db.query(
+        `SELECT COALESCE(NULLIF(r.registration_source, ''), 'direct') AS source, COUNT(*) AS registrations
+         FROM registrations r JOIN events e ON e.event_id = r.event_id
+         WHERE e.club_id = ? AND r.reg_date >= ${periodSql}
+         GROUP BY COALESCE(NULLIF(r.registration_source, ''), 'direct')
+         ORDER BY registrations DESC LIMIT 8`,
+        [req.admin.club_id]
+      );
       const [events] = await db.query(
         `SELECT e.event_id, e.event_name, e.event_date, e.event_type, e.max_slots,
+                COALESCE(MAX(v.views), 0) AS views,
                 COUNT(r.reg_id) AS registrations,
                 SUM(r.status = 'confirmed') AS confirmed,
                 SUM(r.checked_in = 1) AS checked_in,
                 COALESCE(SUM(CASE WHEN r.payment_status = 'paid' THEN r.fee_amount ELSE 0 END), 0) AS revenue
-         FROM events e LEFT JOIN registrations r ON r.event_id = e.event_id AND r.reg_date >= ${periodSql}
+         FROM events e
+         LEFT JOIN registrations r ON r.event_id = e.event_id AND r.reg_date >= ${periodSql}
+         LEFT JOIN (SELECT event_id, SUM(view_count) AS views FROM event_view_metrics WHERE view_date >= DATE_SUB(CURDATE(), INTERVAL ${days} DAY) GROUP BY event_id) v ON v.event_id = e.event_id
          WHERE e.club_id = ? GROUP BY e.event_id ORDER BY e.event_date DESC, e.event_id DESC`,
         [req.admin.club_id]
       );
-      res.json({ days, summary, trend, events });
+      res.json({ days, summary, trend, sources, events });
     } catch {
       res.status(500).json({ error: "Could not load workspace analytics." });
     }
@@ -526,12 +613,12 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
 
   router.get("/workspace/export", requireRole(["organizer"]), async (req, res) => {
     try {
-      const [workspaceRows] = await db.query("SELECT club_id, slug, name, tagline, accent_color, logo_url, custom_domain, custom_domain_verified, created_at FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+      const [workspaceRows] = await db.query("SELECT club_id, slug, name, tagline, accent_color, logo_url, logo_data, logo_mime, custom_domain, custom_domain_verified, created_at FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
       if (!workspaceRows.length) return res.status(404).json({ error: "Workspace not found." });
       const [events] = await db.query("SELECT * FROM events WHERE club_id = ? ORDER BY event_date, event_id", [req.admin.club_id]);
       const [registrations] = await db.query(
         `SELECT r.reg_id, r.event_id, e.event_name, r.status, r.pass_code, r.checked_in, r.checked_in_at,
-                r.fee_amount, r.discount_amount, r.payment_status, r.payment_method, r.payment_reference, r.paid_at, r.reg_date,
+                r.fee_amount, r.discount_amount, r.registration_source, r.payment_status, r.payment_method, r.payment_reference, r.paid_at, r.reg_date,
                 u.name, u.email, u.uid, u.college, u.phone, u.user_type
          FROM registrations r JOIN events e ON e.event_id = r.event_id JOIN users u ON u.user_id = r.user_id
          WHERE e.club_id = ? ORDER BY r.reg_date DESC`,
@@ -542,7 +629,9 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       const safeName = String(workspaceRows[0].slug || "workspace").replace(/[^a-z0-9-]/gi, "-");
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename=eventnexus-${safeName}-export.json`);
-      res.json({ exported_at: new Date().toISOString(), workspace: workspaceRows[0], events, registrations, team });
+      const workspace = { ...workspaceRows[0], logo_data_base64: workspaceRows[0].logo_data ? Buffer.from(workspaceRows[0].logo_data).toString("base64") : null };
+      delete workspace.logo_data;
+      res.json({ exported_at: new Date().toISOString(), workspace, events, registrations, team });
     } catch {
       res.status(500).json({ error: "Could not export workspace data." });
     }
@@ -604,9 +693,18 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid staff ID." });
     try {
-      const [rows] = await db.query("SELECT active, email FROM staff_users WHERE staff_id = ?", [id]);
+      const [rows] = await db.query("SELECT active, email, role FROM staff_users WHERE staff_id = ?", [id]);
       if (rows.length === 0) return res.status(404).json({ success: false, error: "Staff not found." });
       const next = rows[0].active ? 0 : 1;
+      if (!next && Number(req.admin.staff_id) === id) {
+        return res.status(400).json({ success: false, error: "You cannot disable the account you are using." });
+      }
+      if (!next && rows[0].role === "super_admin") {
+        const [[count]] = await db.query("SELECT COUNT(*) AS active_count FROM staff_users WHERE role = 'super_admin' AND active = 1");
+        if (Number(count.active_count) <= 1) {
+          return res.status(409).json({ success: false, error: "The last active platform administrator cannot be disabled." });
+        }
+      }
       await db.query("UPDATE staff_users SET active = ? WHERE staff_id = ?", [next, id]);
       logAudit("STAFF_TOGGLED", "staff", id, `${rows[0].email} set ${next ? "active" : "disabled"}`, req.admin.name);
       res.json({ success: true, active: Boolean(next) });
@@ -619,8 +717,19 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid staff ID." });
     try {
+      const [rows] = await db.query("SELECT role, active, email FROM staff_users WHERE staff_id = ? LIMIT 1", [id]);
+      if (!rows.length) return res.status(404).json({ success: false, error: "Staff account not found." });
+      if (Number(req.admin.staff_id) === id) {
+        return res.status(400).json({ success: false, error: "You cannot delete the account you are using." });
+      }
+      if (rows[0].role === "super_admin" && rows[0].active) {
+        const [[count]] = await db.query("SELECT COUNT(*) AS active_count FROM staff_users WHERE role = 'super_admin' AND active = 1");
+        if (Number(count.active_count) <= 1) {
+          return res.status(409).json({ success: false, error: "The last active platform administrator cannot be deleted." });
+        }
+      }
       await db.query("DELETE FROM staff_users WHERE staff_id = ?", [id]);
-      logAudit("STAFF_DELETED", "staff", id, `Deleted staff #${id}`, req.admin.name);
+      logAudit("STAFF_DELETED", "staff", id, `Deleted ${rows[0].role} account ${rows[0].email}`, req.admin.name);
       res.json({ success: true });
     } catch {
       res.status(500).json({ success: false, error: "Failed to delete staff account." });

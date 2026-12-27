@@ -49,6 +49,9 @@ Event operations SaaS for campus and community organizers &bull; Powered by <str
 | :--- | :--- |
 | **Public Discovery Portal** | Instant search, category & capacity filters, sorting, **Grid + Interactive Monthly Calendar** toggle, light/dark themes, live seat meters, and average star ratings. |
 | **Self-Service Workspaces** | Organizers create an isolated workspace, set its public name, tagline, logo and accent, then share a dedicated `/c/slug` event portal. |
+| **Free Workspace Plan** | Workspace portals, events, teammate access, analytics, custom domains, exports, and attendee features are available without a SaaS subscription charge. |
+| **Workspace Operations** | Secure 48-hour teammate invitations, owner-managed access, guided setup, uploaded logos, editable portal links, DNS-verified custom domains, and workspace-scoped exports. |
+| **Workspace Analytics** | Event page visits, registrations, visit-to-registration ratio, attendance, ticket revenue, daily trends, and UTM/referrer source reporting. |
 | **Self-Service Attendee Hub** | **Find My Pass** by private random pass code, offline ISO/IEC 18004 QR pass display, one-click `.ics` calendar export, verified attendee reviews, and self-service cancellation with email confirmation and automatic waitlist promotion. |
 | **Transactional Checkout** | MySQL `SELECT ... FOR UPDATE` row-level seat locks, live **Promo / Coupon Code** validation & redemption caps, automatic waitlist queueing when full, and printable QR Digital Passes. |
 | **Live Camera QR Desk** | Built-in **Camera QR Scanner** (`getUserMedia` + `BarcodeDetector`) with animated laser viewfinder, audio verification chimes, express manual check-in, and **Bulk Check-In All** per event. |
@@ -83,7 +86,8 @@ Event operations SaaS for campus and community organizers &bull; Powered by <str
 │   ├── index.html           # Discovery Portal, Monthly Calendar & Pass Manager
 │   ├── events.html          # Event Details, Organizer Updates & Verified Reviews
 │   ├── booking.html         # Promo Checkout, Waitlist & Scannable QR Pass
-│   ├── admin.html           # 7-View SaaS Console, Camera QR Scanner & Ctrl+K
+│   ├── admin.html           # Workspace-scoped event organizer console
+│   ├── platform-admin.html  # Super-admin console for platform-wide management
 │   ├── eventnexus-logo.png  # Official transparent calendar-ticket logo lockup
 │   ├── favicon.svg          # Compact calendar-ticket app icon
 │   ├── brand-mark.svg       # Calendar-ticket emblem for compact surfaces
@@ -134,7 +138,8 @@ npm start
 > **Zero-Touch Bootstrap:** On startup, EventNexus automatically creates any missing tables and columns in your MySQL database and serves both the API and frontend at `http://localhost:2000`.
 
 - **Public Portal:** `http://localhost:2000/`
-- **Organizer Console:** `http://localhost:2000/admin.html`
+- **Event Organizer Console:** `http://localhost:2000/admin.html` (workspace-scoped event operations)
+- **Platform Admin:** `http://localhost:2000/platform-admin.html` (super-admin control across workspaces, organizers, events, attendees, support, and activity)
 - **Deep Health Probe:** `http://localhost:2000/api/health`
 
 ---
@@ -178,6 +183,7 @@ docker compose up -d --build
 | :---: | :---: | :--- | :--- |
 | Public | `GET` | `/api/health` | Deep MySQL connectivity + uptime probe |
 | Public | `GET` | `/api/events` & `/api/events/:id` | Events catalog with live counts & average ratings |
+| Public | `POST` | `/api/events/:id/view` | Privacy-light daily event view counter for workspace conversion reporting |
 | Public | `POST` | `/api/promo-codes/validate` | Live promo code validation & discount preview |
 | Public | `POST` | `/api/register` | Transactional booking with seat lock, promo & waitlist |
 | Public | `GET` | `/api/my-passes` | Lookup a pass by its private random code |
@@ -188,6 +194,9 @@ docker compose up -d --build
 | Admin | `POST/PUT/DELETE` | `/api/add-event`, `/update-event/:id`, `/delete-event/:id` | Event lifecycle management |
 | Admin | `GET` | `/api/all-data` | Full CRM directory (payments, promos, check-ins) |
 | Organizer | `GET/PATCH` | `/api/workspace` | Update workspace branding and retrieve its public portal link |
+| Organizer | `PUT/DELETE` | `/api/workspace/logo` | Store or remove a PNG, JPEG, or WebP workspace logo |
+| Organizer | `GET/POST/PATCH/DELETE` | `/api/workspace/team`, `/invitations`, `/domain`, `/slug` | Tenant-scoped team roles, expiring invites, domain verification, and public link management |
+| Organizer | `GET` | `/api/workspace/analytics`, `/api/workspace/export` | Workspace-only performance metrics and downloadable JSON snapshot |
 | Admin | `PATCH/POST` | `/api/registrations/:id/check-in`, `/check-in-by-code`, `/bulk-check-in` | Individual, QR/code, and bulk check-in |
 | Admin | `PUT/DELETE` | `/api/registrations/:id/payment`, `/registrations/:id` | Record offline payment or cancel + promote waitlist |
 | Admin | `CRUD` | `/api/promo-codes`, `/api/announcements`, `/api/audit-logs` | Promo engine, email broadcasts & audit trail |
@@ -209,12 +218,17 @@ docker compose up -d --build
 | `DB_POOL_LIMIT`, `DB_QUEUE_LIMIT` | No | Database connection count and bounded request queue (defaults `10` and `100`) |
 | `TRUST_PROXY` | No | Set `true` only when traffic always passes through one trusted reverse proxy |
 | `PUBLIC_APP_URL` | Stripe | Canonical HTTPS site origin used for production checkout redirects and reminder links |
+| `CUSTOM_DOMAIN_TARGET` | No | Optional CNAME destination displayed when workspaces configure a custom portal domain |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No | Enable verified Razorpay checkout |
 | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | No | Enable verified Stripe Checkout |
 | `ADMIN_PASSWORD` | Yes | Organizer Console sign-in password |
 | `AUTH_SECRET` | Yes | 64-character random hex secret used to sign session tokens |
 | `CORS_ORIGINS` | No | Comma-separated allowed origins for split frontend/backend hosting |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | No | Optional SMTP credentials for transactional emails & announcements |
+
+### Workspace Data & Backups
+
+Workspace owners can download an authenticated JSON snapshot containing workspace settings, events, registrations, payment records, and team roster. EventNexus keeps no payment secrets in this export. For full recovery, enable scheduled backups on the managed MySQL service or take encrypted `mysqldump` snapshots of the application database; keep those backups outside the app container and periodically verify that a snapshot can be restored.
 
 ---
 

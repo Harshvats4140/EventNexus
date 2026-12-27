@@ -335,6 +335,12 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   UNIQUE KEY uq_newsletter_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS platform_settings (
+  setting_key VARCHAR(64) PRIMARY KEY,
+  setting_value TEXT DEFAULT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Default flagship workspace
 INSERT IGNORE INTO clubs (slug, name, tagline, accent_color)
 VALUES ('ascent-circle', 'Ascent Circle', 'Flagship Campus & Tech Community Events', '#4f46e5');

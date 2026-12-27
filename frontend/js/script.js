@@ -90,7 +90,9 @@ function escapeHtml(str) {
 }
 
 function getAuthToken() {
-  return sessionStorage.getItem(SESSION_TOKEN_KEY) || localStorage.getItem(SESSION_TOKEN_KEY) || "";
+  sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  localStorage.removeItem(SESSION_TOKEN_KEY);
+  return "";
 }
 
 async function adminFetch(endpoint, options = {}) {
@@ -1605,10 +1607,7 @@ function initAdminAuth() {
         const result = await res.json();
 
         if (res.ok && result.success) {
-          if (result.token) {
-            if (typeof window.setAuthToken === "function") window.setAuthToken(result.token, rememberMe);
-            else sessionStorage.setItem(SESSION_TOKEN_KEY, result.token);
-          }
+          if (typeof window.clearAuthToken === "function") window.clearAuthToken();
           passInput.value = "";
           if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(result.role, result.name);
           unlockAdminConsole();
@@ -3567,6 +3566,29 @@ function initPublicPortalShowcase() {
   if (healthLink) healthLink.href = `${API_BASE}/health`;
   const adminHealthLink = document.getElementById("footerSystemStatusLink");
   if (adminHealthLink) adminHealthLink.href = `${API_BASE}/health`;
+
+  // Load live Sitewide Announcement / Maintenance Banner from Platform Control
+  if (document.body.dataset.page !== "admin") {
+    fetch(`${API_BASE}/platform/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (!cfg) return;
+        const text = cfg.maintenance_mode
+          ? cfg.maintenance_message || "EventNexus is undergoing scheduled maintenance."
+          : cfg.site_banner_enabled && cfg.site_banner_text
+          ? cfg.site_banner_text
+          : "";
+        if (!text) return;
+        const tone = cfg.maintenance_mode ? "warning" : cfg.site_banner_tone || "info";
+        const bar = document.createElement("div");
+        bar.className = `site-global-banner ${tone}`;
+        bar.innerHTML = `<span>${escapeHtml(text)}</span>`;
+        const header = document.querySelector("header.top-nav");
+        if (header) header.insertAdjacentElement("afterend", bar);
+        else document.body.prepend(bar);
+      })
+      .catch(() => {});
+  }
 
   // 1. Mobile Header Navigation Drawer
   const mobBtn = document.getElementById("mobilePublicMenuBtn");

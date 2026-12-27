@@ -26,15 +26,8 @@
     return "/api";
   }
 
-  function storeToken(token, remember) {
-    if (!token) return;
-    if (remember) {
-      localStorage.setItem(TOKEN_KEY, token);
-      sessionStorage.removeItem(TOKEN_KEY);
-    } else {
-      sessionStorage.setItem(TOKEN_KEY, token);
-      localStorage.removeItem(TOKEN_KEY);
-    }
+  function storeToken() {
+    clearStoredToken();
   }
 
   function clearStoredToken() {
@@ -43,11 +36,13 @@
   }
 
   function readToken() {
-    return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || "";
+    clearStoredToken();
+    return "";
   }
 
   window.setAuthToken = storeToken;
   window.clearAuthToken = clearStoredToken;
+  clearStoredToken();
 
   function goTo(url, dir) {
     if (typeof window.navigate3D === "function") window.navigate3D(url, dir);

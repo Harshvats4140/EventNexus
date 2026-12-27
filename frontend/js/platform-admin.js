@@ -1,0 +1,832 @@
+(() => {
+  const API_BASE = (() => {
+    const override = window.EVENTNEXUS_API_BASE || window.EVENTRA_API_BASE;
+    if (typeof override === "string" && override) return override.replace(/\/$/, "");
+    const { protocol, hostname, port } = window.location;
+    if (protocol === "file:") return "http://localhost:2000/api";
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && port && port !== "2000") return "http://localhost:2000/api";
+    return "/api";
+  })();
+  const TOKEN_KEY = "eventnexus_session_token";
+  const state = {
+    events: [],
+    attendees: [],
+    staff: [],
+    workspaces: [],
+    support: [],
+    audit: [],
+    webhooks: [],
+    newsletter: [],
+    reminders: null,
+    settings: null,
+    health: null,
+    selectedAttendees: new Set(),
+    selectedEvents: new Set(),
+    selectedStaff: new Set(),
+    view: "overview"
+  };
+
+  const meta = {
+    overview: ["Platform overview", "Live health, metrics, and recent events across every workspace."],
+    workspaces: ["Workspaces", "Create, edit, and manage organizer portals across EventNexus."],
+    organizers: ["Organizers & Staff", "Bulk manage organizer accounts, roles, access status, and password resets."],
+    events: ["All Events", "Inspect, bulk-move workspaces, export, or remove events platform-wide."],
+    attendees: ["Attendees", "Full details, bulk check-in, bulk removal, and MailPilot CSV exports."],
+    support: ["Support", "Handle, resolve, or remove public support requests."],
+    operations: ["Site Operations", "Sitewide banners, maintenance mode, security revocation, cache, backups & webhooks."],
+    activity: ["Activity Log", "Plain-English timeline of every login, event, registration, and admin action."]
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const token = () => sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || "";
+
+  const formatDate = (value) => {
+    if (!value) return "—";
+    const date = new Date(String(value).replace(" ", "T"));
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  };
+
+  const timeAgo = (value) => {
+    if (!value) return "—";
+    const d = new Date(String(value).replace(" ", "T"));
+    if (Number.isNaN(d.getTime())) return String(value);
+    const sec = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+    if (sec < 60) return "Just now";
+    if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+    return `${Math.floor(sec / 86400)}d ago`;
+  };
+
+  const setMessage = (message, type = "info") => {
+    const el = $("platformGlobalMessage");
+    if (!el) return;
+    el.hidden = !message;
+    el.className = `platform-global-message ${type}`;
+    el.textContent = message || "";
+  };
+
+  function downloadCsv(filename, headers, rows) {
+    const all = [headers, ...rows];
+    const csv = all.map((r) => r.map((v) => `"${String(v ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Plain-English Activity Log Translator
+  function humanizeAuditEntry(entry) {
+    const action = String(entry.action || "").toUpperCase();
+    const actor = entry.actor || "System";
+    const rawDetails = String(entry.details || "").trim();
+
+    const map = {
+      ADMIN_LOGIN: { cat: "security", label: "Sign In", tone: "badge-success", summary: `${actor} signed in to their account.` },
+      LOGIN_FAILED: { cat: "security", label: "Failed Sign-In", tone: "badge-warning", summary: rawDetails || `A wrong password was entered for ${actor}.` },
+      LOGIN_LOCKED: { cat: "security", label: "Login Blocked", tone: "badge-danger", summary: rawDetails || `Temporarily blocked sign-in for ${actor} after too many failed tries.` },
+      PASSWORD_RESET_REQUESTED: { cat: "security", label: "Password Reset", tone: "badge-warning", summary: `${actor} requested a 6-digit password reset code.` },
+      PASSWORD_RESET_COMPLETED: { cat: "security", label: "Password Changed", tone: "badge-success", summary: `${actor} successfully reset their password.` },
+      PASSWORD_CHANGED: { cat: "security", label: "Password Updated", tone: "badge-success", summary: `${actor} changed their account password.` },
+      ADMIN_PASSWORD_RESET: { cat: "security", label: "Admin Reset", tone: "badge-warning", summary: rawDetails || `Platform owner reset a staff password.` },
+      SESSIONS_REVOKED: { cat: "security", label: "Sessions Revoked", tone: "badge-danger", summary: `${actor} signed out all active devices across EventNexus.` },
+      ORGANIZER_SIGNUP: { cat: "security", label: "New Organizer", tone: "badge-accent", summary: rawDetails || `${actor} created a new organizer account.` },
+      STAFF_ROLE_CHANGED: { cat: "admin", label: "Role Changed", tone: "badge-accent", summary: rawDetails || `Updated a team member's role.` },
+      BULK_STAFF_STATUS: { cat: "admin", label: "Bulk Account Update", tone: "badge-accent", summary: rawDetails || `Updated status for multiple accounts.` },
+      BULK_STAFF_DELETED: { cat: "admin", label: "Accounts Deleted", tone: "badge-danger", summary: rawDetails || `Removed multiple staff accounts.` },
+      EVENT_CREATED: { cat: "events", label: "Event Created", tone: "badge-success", summary: rawDetails || `${actor} created a new event.` },
+      EVENT_UPDATED: { cat: "events", label: "Event Edited", tone: "badge-neutral", summary: rawDetails || `${actor} updated event details.` },
+      EVENT_DELETED: { cat: "events", label: "Event Deleted", tone: "badge-danger", summary: rawDetails || `${actor} deleted an event.` },
+      BULK_EVENTS_DELETED: { cat: "events", label: "Bulk Events Deleted", tone: "badge-danger", summary: rawDetails || `Deleted multiple events in bulk.` },
+      BULK_EVENTS_REASSIGNED: { cat: "events", label: "Events Moved", tone: "badge-accent", summary: rawDetails || `Moved multiple events to another workspace.` },
+      REGISTRATION_CREATED: { cat: "attendees", label: "New Registration", tone: "badge-success", summary: rawDetails || `A participant registered for an event.` },
+      ATTENDEE_CHECKED_IN: { cat: "attendees", label: "Checked In", tone: "badge-success", summary: rawDetails || `An attendee was checked in at the venue.` },
+      BULK_CHECKIN: { cat: "attendees", label: "Bulk Check-In", tone: "badge-success", summary: rawDetails || `Checked in multiple attendees at once.` },
+      BULK_UNCHECKIN: { cat: "attendees", label: "Check-In Reverted", tone: "badge-warning", summary: rawDetails || `Reverted check-in for multiple attendees.` },
+      BULK_REGISTRATIONS_DELETED: { cat: "attendees", label: "Bulk Removed", tone: "badge-danger", summary: rawDetails || `Removed multiple registrations in bulk.` },
+      ATTENDEES_IMPORTED: { cat: "attendees", label: "CSV Import", tone: "badge-accent", summary: rawDetails || `Imported attendees from a CSV file.` },
+      PAYMENT_RECORDED: { cat: "payments", label: "Payment Received", tone: "badge-success", summary: rawDetails || `Recorded an attendee ticket payment.` },
+      PROMO_CREATED: { cat: "payments", label: "Promo Created", tone: "badge-accent", summary: rawDetails || `Created a new discount promo code.` },
+      PROMO_TOGGLED: { cat: "payments", label: "Promo Updated", tone: "badge-neutral", summary: rawDetails || `Paused or activated a promo code.` },
+      PROMO_DELETED: { cat: "payments", label: "Promo Deleted", tone: "badge-danger", summary: rawDetails || `Deleted a promo code.` },
+      ANNOUNCEMENT_POSTED: { cat: "events", label: "Announcement", tone: "badge-accent", summary: rawDetails || `Published a live event update.` },
+      SUPPORT_TICKET: { cat: "support", label: "Support Request", tone: "badge-warning", summary: rawDetails || `A visitor submitted a help ticket.` },
+      SUPPORT_UPDATED: { cat: "support", label: "Ticket Updated", tone: "badge-success", summary: rawDetails || `Updated a support ticket status.` },
+      SUPPORT_DELETED: { cat: "support", label: "Ticket Deleted", tone: "badge-danger", summary: rawDetails || `Deleted a support ticket.` },
+      SUPPORT_BULK_RESOLVED: { cat: "support", label: "Tickets Resolved", tone: "badge-success", summary: rawDetails || `Marked open support tickets resolved.` },
+      NEWSLETTER_SUBSCRIBED: { cat: "support", label: "New Subscriber", tone: "badge-success", summary: rawDetails || `A visitor subscribed to Event Alerts.` },
+      PLATFORM_SETTINGS_UPDATED: { cat: "admin", label: "Site Controls", tone: "badge-accent", summary: rawDetails || `Updated site banner or maintenance settings.` },
+      CACHE_CLEARED: { cat: "admin", label: "Cache Cleared", tone: "badge-neutral", summary: `Cleared the server's fast response cache.` },
+      PLATFORM_BACKUP: { cat: "admin", label: "Backup Exported", tone: "badge-accent", summary: `${actor} downloaded a full JSON platform backup.` }
+    };
+
+    const hit = map[action];
+    if (hit) return hit;
+    return {
+      cat: "admin",
+      label: action.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) || "Activity",
+      tone: "badge-neutral",
+      summary: rawDetails || `${actor} performed ${action.toLowerCase().replaceAll("_", " ")}.`
+    };
+  }
+
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (token()) headers.Authorization = `Bearer ${token()}`;
+    if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    const response = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: "include" });
+    if (response.status === 401 && path !== "/admin/login") {
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      $("platformApp").hidden = true;
+      $("platformAuthGate").classList.remove("hidden");
+      throw new Error("Your session ended. Sign in again to continue.");
+    }
+    return response;
+  }
+
+  async function readJson(response) {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    return data;
+  }
+
+  function switchView(view) {
+    if (!meta[view]) return;
+    state.view = view;
+    document.querySelectorAll("[data-platform-view]").forEach((button) => button.classList.toggle("active", button.dataset.platformView === view));
+    document.querySelectorAll(".platform-view").forEach((section) => section.classList.toggle("active", section.id === `platformView${view[0].toUpperCase()}${view.slice(1)}`));
+    $("platformTitle").textContent = meta[view][0];
+    $("platformSubtitle").textContent = meta[view][1];
+  }
+
+  function syncBulkBars() {
+    const attBar = $("attendeesBulkBar");
+    if (attBar) {
+      attBar.hidden = state.selectedAttendees.size === 0;
+      $("attendeesBulkCount").textContent = `${state.selectedAttendees.size} selected`;
+    }
+    const evBar = $("eventsBulkBar");
+    if (evBar) {
+      evBar.hidden = state.selectedEvents.size === 0;
+      $("eventsBulkCount").textContent = `${state.selectedEvents.size} selected`;
+    }
+    const stBar = $("staffBulkBar");
+    if (stBar) {
+      stBar.hidden = state.selectedStaff.size === 0;
+      $("staffBulkCount").textContent = `${state.selectedStaff.size} selected`;
+    }
+  }
+
+  function renderAll() {
+    const organizerCount = state.staff.filter((person) => person.role === "organizer").length;
+    const checked = state.attendees.filter((record) => Number(record.checked_in) === 1).length;
+    $("platformWorkspaceCount").textContent = state.workspaces.length.toLocaleString();
+    $("platformOrganizerCount").textContent = organizerCount.toLocaleString();
+    $("platformStaffCount").textContent = `${state.staff.length.toLocaleString()} accounts including event staff`;
+    $("platformEventCount").textContent = state.events.length.toLocaleString();
+    $("platformRegistrationCount").textContent = state.attendees.length.toLocaleString();
+    $("platformCheckedInCount").textContent = `${checked.toLocaleString()} checked in`;
+
+    if (state.health) {
+      $("platformHealthStrip").innerHTML = `
+        <div><span>Database</span><strong class="badge badge-success">${escapeHtml(state.health.db || "connected")}</strong></div>
+        <div><span>Worker node</span><strong class="mono">${escapeHtml(state.health.instance_id || `PID ${state.health.worker_pid}`)}</strong></div>
+        <div><span>Memory / Uptime</span><strong>${Number(state.health.memory_mb || 0)} MB · ${Math.round(Number(state.health.uptime_sec || 0) / 60)}m</strong></div>
+        <div><span>Payments / Mailer</span><strong>${escapeHtml(state.health.payments || "sandbox")} · ${escapeHtml(state.health.mailer || "disabled")}</strong></div>
+      `;
+    }
+
+    const recent = [...state.events].sort((a, b) => new Date(b.event_date) - new Date(a.event_date)).slice(0, 10);
+    $("platformOverviewEvents").innerHTML = recent.length
+      ? recent.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong></td><td>${escapeHtml(event.club_name || "Ascent Circle")}</td><td>${escapeHtml(formatDate(`${event.event_date || ""} ${event.event_time || ""}`))}</td><td>${Number(event.registered_count || 0).toLocaleString()}</td><td>${Number(event.checked_in_count || 0).toLocaleString()}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="platform-empty">No events found.</td></tr>`;
+
+    const wsOptions = state.workspaces.map((w) => `<option value="${Number(w.club_id)}">${escapeHtml(w.name)}</option>`).join("");
+    const workspaceSelect = $("platformStaffWorkspace");
+    const previous = workspaceSelect.value;
+    workspaceSelect.innerHTML = `<option value="">Select workspace</option>${wsOptions}`;
+    if (state.workspaces.some((w) => String(w.club_id) === previous)) workspaceSelect.value = previous;
+
+    const bulkWsSel = $("bulkReassignWorkspaceSel");
+    if (bulkWsSel) bulkWsSel.innerHTML = `<option value="">Move to workspace…</option>${wsOptions}`;
+
+    const workspaceStaff = new Map();
+    state.staff.forEach((p) => workspaceStaff.set(Number(p.club_id), (workspaceStaff.get(Number(p.club_id)) || 0) + 1));
+    $("platformWorkspacesBody").innerHTML = state.workspaces.length
+      ? state.workspaces.map((w) => {
+          const events = Number(w.event_count || 0);
+          const staff = workspaceStaff.get(Number(w.club_id)) || 0;
+          const canDelete = events === 0 && staff === 0;
+          return `<tr><td><strong>${escapeHtml(w.name)}</strong><div class="cell-secondary">${escapeHtml(w.tagline || "")}</div></td><td><a href="/c/${encodeURIComponent(w.slug)}" target="_blank" rel="noopener noreferrer">/c/${escapeHtml(w.slug)} ↗</a></td><td>${events.toLocaleString()}</td><td>${staff.toLocaleString()}</td><td>${escapeHtml(formatDate(w.created_at))}</td><td><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-edit-workspace="${Number(w.club_id)}">Edit</button>${canDelete ? `<button class="btn btn-secondary btn-sm danger" type="button" data-delete-workspace="${Number(w.club_id)}">Delete</button>` : ""}</div></td></tr>`;
+        }).join("")
+      : `<tr><td colspan="6" class="platform-empty">No workspaces found.</td></tr>`;
+
+    renderStaff();
+    renderEvents();
+    renderAttendees();
+    renderSupport();
+    renderOperations();
+    renderAudit();
+    syncBulkBars();
+  }
+
+  function renderStaff() {
+    $("platformStaffBody").innerHTML = state.staff.length
+      ? state.staff.map((person) => {
+          const id = Number(person.staff_id);
+          const active = Boolean(Number(person.active));
+          const isSelf = id === Number(window.platformStaffId || 0);
+          const checked = state.selectedStaff.has(id) ? "checked" : "";
+          return `<tr>
+            <td><input type="checkbox" data-select-staff="${id}" ${checked} ${isSelf ? "disabled" : ""} aria-label="Select ${escapeHtml(person.name)}"></td>
+            <td><strong>${escapeHtml(person.name)}</strong></td>
+            <td>${escapeHtml(person.email)}</td>
+            <td>${escapeHtml(person.club_name || (person.role === "super_admin" ? "Platform-wide" : "Unassigned"))}</td>
+            <td><span class="badge badge-accent">${escapeHtml(person.role.replaceAll("_", " "))}</span></td>
+            <td><span class="badge ${active ? "badge-success" : "badge-neutral"}">${active ? "Active" : "Disabled"}</span></td>
+            <td><div class="table-actions">
+              <button class="btn btn-secondary btn-sm" type="button" data-reset-staff-pw="${id}">Reset PW</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-change-staff-role="${id}" ${isSelf ? "disabled" : ""}>Role</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-toggle-staff="${id}" ${isSelf ? "disabled" : ""}>${active ? "Disable" : "Enable"}</button>
+              <button class="btn btn-secondary btn-sm danger" type="button" data-delete-staff="${id}" ${isSelf ? "disabled" : ""}>Delete</button>
+            </div></td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="7" class="platform-empty">No staff accounts found.</td></tr>`;
+  }
+
+  function renderEvents() {
+    const query = ($("platformEventSearch").value || "").trim().toLowerCase();
+    const events = state.events.filter((e) => `${e.event_name} ${e.club_name} ${e.location}`.toLowerCase().includes(query));
+    $("platformEventsBody").innerHTML = events.length
+      ? events.map((e) => {
+          const id = Number(e.event_id);
+          const checked = state.selectedEvents.has(id) ? "checked" : "";
+          return `<tr>
+            <td><input type="checkbox" data-select-event="${id}" ${checked} aria-label="Select ${escapeHtml(e.event_name)}"></td>
+            <td><strong>${escapeHtml(e.event_name)}</strong><div class="cell-secondary">${escapeHtml(e.category || "General")} · ${Number(e.fee || 0) > 0 ? `INR ${Number(e.fee).toFixed(0)}` : "Free"}</div></td>
+            <td>${escapeHtml(e.club_name || "Ascent Circle")}</td>
+            <td>${escapeHtml(formatDate(`${e.event_date || ""} ${e.event_time || ""}`))}</td>
+            <td>${escapeHtml(e.location)}</td>
+            <td>${Number(e.registered_count || 0).toLocaleString()} / ${Number(e.max_slots || 0) || "Open"}</td>
+            <td>${Number(e.checked_in_count || 0).toLocaleString()}</td>
+            <td><div class="table-actions"><a class="btn btn-secondary btn-sm" href="events.html?id=${id}" target="_blank" rel="noopener noreferrer">View</a><button class="btn btn-secondary btn-sm danger" type="button" data-delete-event="${id}">Delete</button></div></td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="8" class="platform-empty">No matching events found.</td></tr>`;
+  }
+
+  function renderAttendees() {
+    const query = ($("platformAttendeeSearch").value || "").trim().toLowerCase();
+    const attendees = state.attendees.filter((r) => `${r.name} ${r.email} ${r.phone || ""} ${r.uid || ""} ${r.event_name} ${r.club_name || ""} ${r.pass_code}`.toLowerCase().includes(query));
+    $("platformAttendeesBody").innerHTML = attendees.length
+      ? attendees.map((r) => {
+          const id = Number(r.reg_id);
+          const checked = state.selectedAttendees.has(id) ? "checked" : "";
+          const feeInfo = Number(r.fee_amount || 0) > 0 ? `INR ${Number(r.fee_amount).toFixed(0)} (${r.payment_status})` : "Free";
+          return `<tr>
+            <td><input type="checkbox" data-select-att="${id}" ${checked} aria-label="Select ${escapeHtml(r.name)}"></td>
+            <td><strong>${escapeHtml(r.name)}</strong><div class="cell-secondary">${escapeHtml(r.email)}${r.phone ? ` · ${escapeHtml(r.phone)}` : ""}</div></td>
+            <td><strong>${escapeHtml(r.event_name)}</strong><div class="cell-secondary">${escapeHtml(r.club_name || "Ascent Circle")}</div></td>
+            <td><div class="mono" style="font-size:12px;">${escapeHtml(r.pass_code)}</div><div class="cell-secondary">${escapeHtml(feeInfo)}</div></td>
+            <td><span class="badge ${r.status === "waitlisted" ? "badge-warning" : "badge-success"}">${escapeHtml(r.status || "confirmed")}</span></td>
+            <td>${Number(r.checked_in) === 1 ? `<span class="badge badge-success">Checked in</span>` : `<span class="badge badge-neutral">Pending</span>`}</td>
+            <td><div class="table-actions">
+              <button class="btn btn-secondary btn-sm" type="button" data-view-attendee="${id}">Details</button>
+              <button class="btn btn-secondary btn-sm danger" type="button" data-delete-registration="${id}">Remove</button>
+            </div></td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="7" class="platform-empty">No matching attendee registrations found.</td></tr>`;
+  }
+
+  function openAttendeeDetail(regId) {
+    const r = state.attendees.find((x) => Number(x.reg_id) === Number(regId));
+    if (!r) return;
+    $("platformAttendeeDialogTitle").textContent = r.name || "Attendee Details";
+    $("platformAttendeeDialogSub").textContent = `${r.event_name} · ${r.club_name || "Ascent Circle"}`;
+    let customAnswersHtml = "None";
+    if (r.custom_answers_json) {
+      try {
+        const parsed = typeof r.custom_answers_json === "string" ? JSON.parse(r.custom_answers_json) : r.custom_answers_json;
+        const pairs = Object.entries(parsed || {});
+        if (pairs.length) customAnswersHtml = pairs.map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`).join("");
+      } catch {}
+    }
+    const items = [
+      ["Full Name", r.name],
+      ["Email", r.email],
+      ["Phone", r.phone || "—"],
+      ["College / Org", r.college || "—"],
+      ["Student / Employee ID", r.uid || "—"],
+      ["Participant Type", r.user_type || "—"],
+      ["Pass Code", r.pass_code],
+      ["Seat Status", r.status || "confirmed"],
+      ["Check-In", Number(r.checked_in) === 1 ? `Checked in (${formatDate(r.checked_in_at)})` : "Not checked in"],
+      ["Ticket Tier", r.tier_name || "Standard"],
+      ["Team", r.team_name ? `${r.team_name} (${r.team_invite_code || ""})` : "Individual"],
+      ["Fee & Payment", Number(r.fee_amount || 0) > 0 ? `INR ${Number(r.fee_amount).toFixed(2)} — ${r.payment_status} (${r.gateway_provider || r.payment_method || "desk"})` : "Free Pass"],
+      ["Promo Discount", r.promo_code ? `${r.promo_code} (-INR ${Number(r.discount_amount || 0).toFixed(2)})` : "None"],
+      ["Payment Ref", r.gateway_payment_id || r.payment_reference || "—"],
+      ["Registered At", formatDate(r.reg_date)]
+    ];
+    $("platformAttendeeDialogBody").innerHTML =
+      items.map(([k, v]) => `<div class="platform-detail-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("") +
+      `<div class="platform-detail-item" style="grid-column:1 / -1;"><span>Custom Form Answers</span><div>${customAnswersHtml}</div></div>`;
+    $("platformAttendeeDialog").showModal();
+  }
+
+  function renderSupport() {
+    $("platformSupportList").innerHTML = state.support.length
+      ? state.support.map((t) => `<article class="platform-support-item"><div class="platform-support-main"><div class="platform-support-meta"><strong>${escapeHtml(t.ticket_ref)}</strong><span class="badge ${t.status === "resolved" ? "badge-success" : "badge-warning"}">${escapeHtml(t.status)}</span><span class="badge badge-neutral">${escapeHtml(t.category)}</span></div><h3>${escapeHtml(t.name)} <small>${escapeHtml(t.email)}</small></h3><p>${escapeHtml(t.message)}</p><small>${escapeHtml(formatDate(t.created_at))}</small></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-ticket-id="${Number(t.ticket_id)}" data-ticket-next="${t.status === "resolved" ? "open" : "resolved"}">${t.status === "resolved" ? "Reopen" : "Mark resolved"}</button><button class="btn btn-secondary btn-sm danger" type="button" data-delete-ticket="${Number(t.ticket_id)}">Delete</button></div></article>`).join("")
+      : `<p class="platform-empty">No support requests found.</p>`;
+  }
+
+  function renderOperations() {
+    if (state.settings) {
+      $("siteBannerEnabled").checked = Boolean(state.settings.site_banner_enabled);
+      $("siteBannerText").value = state.settings.site_banner_text || "";
+      $("siteBannerTone").value = state.settings.site_banner_tone || "info";
+      $("maintenanceModeToggle").checked = Boolean(state.settings.maintenance_mode);
+      $("maintenanceMessageInput").value = state.settings.maintenance_message || "";
+    }
+
+    $("platformWebhookList").innerHTML = state.webhooks.length
+      ? state.webhooks.map((h) => `<article class="platform-support-item"><div class="platform-support-main"><div class="platform-support-meta"><strong>${escapeHtml(h.name)}</strong><span class="badge badge-neutral">${escapeHtml(h.channel_type)}</span><span class="badge ${Number(h.active) ? "badge-success" : "badge-neutral"}">${Number(h.active) ? "Active" : "Disabled"}</span></div><p>${escapeHtml(h.url_hint || "HTTPS webhook configured")} · ${escapeHtml(h.events_csv || "Default events")}</p></div><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-test-webhook="${Number(h.webhook_id)}">Test</button><button class="btn btn-secondary btn-sm danger" type="button" data-delete-webhook="${Number(h.webhook_id)}">Delete</button></div></article>`).join("")
+      : `<p class="platform-empty">No webhooks configured.</p>`;
+
+    if (state.reminders) {
+      const counts = Object.fromEntries((state.reminders.breakdown || []).map((i) => [i.reminder_type, Number(i.count || 0)]));
+      $("platformReminderStats").innerHTML = `<div><span>Email delivery</span><strong class="badge ${state.reminders.mailer_configured ? "badge-success" : "badge-warning"}">${state.reminders.mailer_configured ? "Configured" : "SMTP not configured"}</strong></div><div><span>24-hour reminders sent</span><strong>${counts["24h"] || 0}</strong></div><div><span>1-hour reminders sent</span><strong>${counts["1h"] || 0}</strong></div><div><span>Post-event messages sent</span><strong>${counts.post_event || 0}</strong></div>`;
+    }
+
+    $("platformNewsletterList").innerHTML = state.newsletter.length
+      ? `<div class="platform-newsletter-summary">${state.newsletter.length} subscriber${state.newsletter.length === 1 ? "" : "s"}</div><div class="platform-newsletter-items">${state.newsletter.slice(0, 12).map((s) => `<span>${escapeHtml(s.email)} <small>${escapeHtml(formatDate(s.created_at))}</small></span>`).join("")}${state.newsletter.length > 12 ? `<span class="platform-newsletter-more">and ${state.newsletter.length - 12} more</span>` : ""}</div>`
+      : "No event alert subscribers yet.";
+  }
+
+  function renderAudit() {
+    const q = ($("platformAuditSearch")?.value || "").trim().toLowerCase();
+    const cat = $("platformAuditCategory")?.value || "all";
+    const rows = state.audit
+      .map((entry) => ({ entry, h: humanizeAuditEntry(entry) }))
+      .filter(({ entry, h }) => {
+        if (cat !== "all" && h.cat !== cat) return false;
+        if (q && !`${h.label} ${h.summary} ${entry.actor || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+    $("platformAuditBody").innerHTML = rows.length
+      ? rows.map(({ entry, h }) => `<tr>
+          <td title="${escapeHtml(formatDate(entry.created_at))}"><strong>${escapeHtml(timeAgo(entry.created_at))}</strong><div class="cell-secondary">${escapeHtml(formatDate(entry.created_at))}</div></td>
+          <td><span class="badge ${h.tone}">${escapeHtml(h.label)}</span></td>
+          <td class="platform-audit-detail">${escapeHtml(h.summary)}</td>
+          <td>${escapeHtml(entry.actor || "System")}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="4" class="platform-empty">No matching activity recorded.</td></tr>`;
+  }
+
+  async function loadData() {
+    setMessage("Refreshing platform data…", "info");
+    const paths = ["/admin/events", "/all-data", "/staff", "/clubs", "/audit-logs", "/support", "/webhooks", "/reminders/stats", "/newsletter", "/platform/settings", "/health"];
+    const results = await Promise.allSettled(paths.map(async (p) => readJson(await api(p))));
+    results.forEach((result, i) => {
+      if (result.status !== "fulfilled") return;
+      const v = result.value;
+      if (i === 0) state.events = Array.isArray(v) ? v : [];
+      if (i === 1) state.attendees = Array.isArray(v) ? v : [];
+      if (i === 2) state.staff = Array.isArray(v) ? v : [];
+      if (i === 3) state.workspaces = Array.isArray(v) ? v : [];
+      if (i === 4) state.audit = Array.isArray(v) ? v : [];
+      if (i === 5) state.support = Array.isArray(v) ? v : [];
+      if (i === 6) state.webhooks = Array.isArray(v) ? v : [];
+      if (i === 7) state.reminders = v;
+      if (i === 8) state.newsletter = Array.isArray(v) ? v : [];
+      if (i === 9) state.settings = v;
+      if (i === 10) state.health = v;
+    });
+    state.selectedAttendees.clear();
+    state.selectedEvents.clear();
+    state.selectedStaff.clear();
+    if ($("attendeesSelectAll")) $("attendeesSelectAll").checked = false;
+    if ($("eventsSelectAll")) $("eventsSelectAll").checked = false;
+    if ($("staffSelectAll")) $("staffSelectAll").checked = false;
+    renderAll();
+    setMessage(`Platform data refreshed at ${new Date().toLocaleTimeString()}.`, "success");
+    setTimeout(() => { if ($("platformGlobalMessage").textContent.startsWith("Platform data refreshed")) setMessage(""); }, 3000);
+  }
+
+  async function openPlatformConsole(user) {
+    window.platformStaffId = user.staff_id;
+    $("platformAdminName").textContent = user.name || user.email || "Platform Owner";
+    $("platformAuthGate").classList.add("hidden");
+    $("platformApp").hidden = false;
+    await loadData();
+  }
+
+  async function checkExistingSession() {
+    try {
+      const user = await readJson(await api("/admin/me"));
+      if (!user.authenticated) return;
+      if (user.role !== "super_admin") {
+        window.location.replace("admin.html");
+        return;
+      }
+      await openPlatformConsole(user);
+    } catch {}
+  }
+
+  function setLoginMessage(message, type) {
+    const el = $("platformLoginMessage");
+    el.textContent = message || "";
+    el.className = message ? `form-alert show ${type}` : "form-alert";
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    setLoginMessage("");
+    const button = $("platformLoginButton");
+    button.disabled = true;
+    const original = button.textContent;
+    button.textContent = "Verifying…";
+    try {
+      const response = await api("/admin/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: $("platformAdminEmail").value.trim(),
+          password: $("platformAdminPassword").value,
+          remember_me: $("platformAdminRemember").checked
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || "Sign in failed.");
+      if (data.role !== "super_admin") {
+        window.location.replace("admin.html");
+        return;
+      }
+      if (data.token) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(TOKEN_KEY);
+        const store = $("platformAdminRemember").checked ? localStorage : sessionStorage;
+        store.setItem(TOKEN_KEY, data.token);
+      }
+      $("platformAdminPassword").value = "";
+      await openPlatformConsole(data);
+    } catch (error) {
+      setLoginMessage(error.message || "Unable to connect to authentication server.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  }
+
+  async function handleTableAction(event) {
+    const cb = event.target.closest("input[type='checkbox']");
+    if (cb) {
+      if (cb.dataset.selectAtt) {
+        const id = Number(cb.dataset.selectAtt);
+        if (cb.checked) state.selectedAttendees.add(id); else state.selectedAttendees.delete(id);
+        syncBulkBars();
+      } else if (cb.dataset.selectEvent) {
+        const id = Number(cb.dataset.selectEvent);
+        if (cb.checked) state.selectedEvents.add(id); else state.selectedEvents.delete(id);
+        syncBulkBars();
+      } else if (cb.dataset.selectStaff) {
+        const id = Number(cb.dataset.selectStaff);
+        if (cb.checked) state.selectedStaff.add(id); else state.selectedStaff.delete(id);
+        syncBulkBars();
+      }
+      return;
+    }
+
+    const button = event.target.closest("button[data-view-attendee], button[data-reset-staff-pw], button[data-change-staff-role], button[data-toggle-staff], button[data-delete-staff], button[data-edit-workspace], button[data-delete-workspace], button[data-delete-event], button[data-delete-registration], button[data-ticket-id], button[data-delete-ticket], button[data-test-webhook], button[data-delete-webhook]");
+    if (!button) return;
+    try {
+      if (button.dataset.viewAttendee) {
+        openAttendeeDetail(Number(button.dataset.viewAttendee));
+        return;
+      } else if (button.dataset.resetStaffPw) {
+        const pw = window.prompt("Enter a new temporary password (minimum 12 characters):");
+        if (!pw) return;
+        if (pw.length < 12) return setMessage("Temporary password must be at least 12 characters.", "error");
+        await readJson(await api(`/platform/staff/${Number(button.dataset.resetStaffPw)}/reset-password`, { method: "POST", body: JSON.stringify({ new_password: pw }) }));
+        setMessage("Password updated for the selected account.", "success");
+      } else if (button.dataset.changeStaffRole) {
+        const id = Number(button.dataset.changeStaffRole);
+        const person = state.staff.find((s) => Number(s.staff_id) === id);
+        const nextRole = window.prompt(`Enter new role for ${person?.name || "user"} (organizer, volunteer, or super_admin):`, person?.role || "organizer");
+        if (!nextRole) return;
+        const cleanRole = nextRole.trim().toLowerCase();
+        const fallbackClubId = person?.club_id || state.workspaces[0]?.club_id || 1;
+        await readJson(await api(`/platform/staff/${id}/role`, { method: "PATCH", body: JSON.stringify({ role: cleanRole, club_id: cleanRole === "super_admin" ? null : fallbackClubId }) }));
+        setMessage(`Updated role to ${cleanRole}.`, "success");
+      } else if (button.dataset.toggleStaff) {
+        await readJson(await api(`/staff/${Number(button.dataset.toggleStaff)}/toggle`, { method: "PATCH" }));
+      } else if (button.dataset.deleteStaff) {
+        if (!window.confirm("Permanently delete this account?")) return;
+        await readJson(await api(`/staff/${Number(button.dataset.deleteStaff)}`, { method: "DELETE" }));
+      } else if (button.dataset.editWorkspace) {
+        const w = state.workspaces.find((i) => Number(i.club_id) === Number(button.dataset.editWorkspace));
+        if (!w) return;
+        $("platformEditWorkspaceId").value = w.club_id;
+        $("platformEditWorkspaceName").value = w.name || "";
+        $("platformEditWorkspaceSlug").value = w.slug || "";
+        $("platformEditWorkspaceTagline").value = w.tagline || "";
+        $("platformEditWorkspaceColor").value = /^#[0-9a-fA-F]{6}$/.test(w.accent_color || "") ? w.accent_color : "#4f46e5";
+        $("platformWorkspaceEditMessage").textContent = "";
+        $("platformWorkspaceDialog").showModal();
+        return;
+      } else if (button.dataset.deleteWorkspace) {
+        if (!window.confirm("Delete this empty workspace?")) return;
+        await readJson(await api(`/clubs/${Number(button.dataset.deleteWorkspace)}`, { method: "DELETE" }));
+      } else if (button.dataset.deleteEvent) {
+        if (!window.confirm("Delete this event and all its registrations?")) return;
+        await readJson(await api(`/delete-event/${Number(button.dataset.deleteEvent)}`, { method: "DELETE" }));
+      } else if (button.dataset.deleteRegistration) {
+        if (!window.confirm("Remove this attendee registration?")) return;
+        await readJson(await api(`/registrations/${Number(button.dataset.deleteRegistration)}`, { method: "DELETE" }));
+      } else if (button.dataset.ticketId) {
+        await readJson(await api(`/support/${Number(button.dataset.ticketId)}`, { method: "PATCH", body: JSON.stringify({ status: button.dataset.ticketNext }) }));
+      } else if (button.dataset.deleteTicket) {
+        if (!window.confirm("Delete this support ticket?")) return;
+        await readJson(await api(`/support/${Number(button.dataset.deleteTicket)}`, { method: "DELETE" }));
+      } else if (button.dataset.testWebhook) {
+        const result = await readJson(await api(`/webhooks/${Number(button.dataset.testWebhook)}/test`, { method: "POST" }));
+        setMessage(result.success ? "Webhook test delivered." : result.error || "Webhook test failed.", result.success ? "success" : "error");
+      } else if (button.dataset.deleteWebhook) {
+        if (!window.confirm("Delete this webhook integration?")) return;
+        await readJson(await api(`/webhooks/${Number(button.dataset.deleteWebhook)}`, { method: "DELETE" }));
+      }
+      await loadData();
+    } catch (error) {
+      setMessage(error.message, "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    $("platformLoginForm").addEventListener("submit", handleLogin);
+    $("platformTogglePass")?.addEventListener("click", () => {
+      const inp = $("platformAdminPassword");
+      if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    });
+    $("platformRefreshBtn").addEventListener("click", loadData);
+    $("platformLogoutBtn").addEventListener("click", async () => {
+      try { await api("/admin/logout", { method: "POST" }); } catch {}
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      window.location.replace("index.html");
+    });
+
+    // Forms
+    $("platformWorkspaceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await readJson(await api("/clubs", { method: "POST", body: JSON.stringify({ name: $("platformWorkspaceName").value.trim(), slug: $("platformWorkspaceSlug").value.trim(), tagline: $("platformWorkspaceTagline").value.trim(), accent_color: $("platformWorkspaceColor").value }) }));
+        e.currentTarget.reset();
+        $("platformWorkspaceColor").value = "#4f46e5";
+        setMessage("Workspace created.", "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    $("platformEditWorkspaceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await readJson(await api(`/clubs/${Number($("platformEditWorkspaceId").value)}`, { method: "PATCH", body: JSON.stringify({ name: $("platformEditWorkspaceName").value.trim(), slug: $("platformEditWorkspaceSlug").value.trim(), tagline: $("platformEditWorkspaceTagline").value.trim(), accent_color: $("platformEditWorkspaceColor").value }) }));
+        $("platformWorkspaceDialog").close();
+        setMessage("Workspace updated.", "success");
+        await loadData();
+      } catch (err) { $("platformWorkspaceEditMessage").textContent = err.message; }
+    });
+    $("platformWorkspaceDialogClose").addEventListener("click", () => $("platformWorkspaceDialog").close());
+    $("platformWorkspaceDialogCancel").addEventListener("click", () => $("platformWorkspaceDialog").close());
+    $("platformAttendeeDialogClose").addEventListener("click", () => $("platformAttendeeDialog").close());
+    $("platformAttendeeDialogOk").addEventListener("click", () => $("platformAttendeeDialog").close());
+
+    $("platformStaffForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const role = $("platformStaffRole").value;
+      try {
+        await readJson(await api("/staff", { method: "POST", body: JSON.stringify({ name: $("platformStaffName").value.trim(), email: $("platformStaffEmail").value.trim(), password: $("platformStaffPassword").value, role, club_id: role === "super_admin" ? null : Number($("platformStaffWorkspace").value) }) }));
+        e.currentTarget.reset();
+        $("platformStaffWorkspace").disabled = false;
+        $("platformStaffWorkspace").required = true;
+        setMessage("Account created successfully.", "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("platformStaffRole").addEventListener("change", () => {
+      const isSuper = $("platformStaffRole").value === "super_admin";
+      $("platformStaffWorkspace").disabled = isSuper;
+      $("platformStaffWorkspace").required = !isSuper;
+      if (isSuper) $("platformStaffWorkspace").value = "";
+    });
+
+    $("platformWebhookForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await readJson(await api("/webhooks", { method: "POST", body: JSON.stringify({ name: $("platformWebhookName").value.trim(), channel_type: $("platformWebhookType").value, url: $("platformWebhookUrl").value.trim() }) }));
+        e.currentTarget.reset();
+        setMessage("Webhook saved.", "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    $("platformSettingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await readJson(await api("/platform/settings", {
+          method: "PUT",
+          body: JSON.stringify({
+            site_banner_enabled: $("siteBannerEnabled").checked,
+            site_banner_text: $("siteBannerText").value.trim(),
+            site_banner_tone: $("siteBannerTone").value,
+            maintenance_mode: $("maintenanceModeToggle").checked,
+            maintenance_message: $("maintenanceMessageInput").value.trim()
+          })
+        }));
+        setMessage("Sitewide controls saved and applied live.", "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    // Select-All Checkboxes
+    $("attendeesSelectAll")?.addEventListener("change", (e) => {
+      document.querySelectorAll("input[data-select-att]").forEach((cb) => {
+        cb.checked = e.target.checked;
+        const id = Number(cb.dataset.selectAtt);
+        if (e.target.checked) state.selectedAttendees.add(id); else state.selectedAttendees.delete(id);
+      });
+      syncBulkBars();
+    });
+    $("eventsSelectAll")?.addEventListener("change", (e) => {
+      document.querySelectorAll("input[data-select-event]").forEach((cb) => {
+        cb.checked = e.target.checked;
+        const id = Number(cb.dataset.selectEvent);
+        if (e.target.checked) state.selectedEvents.add(id); else state.selectedEvents.delete(id);
+      });
+      syncBulkBars();
+    });
+    $("staffSelectAll")?.addEventListener("change", (e) => {
+      document.querySelectorAll("input[data-select-staff]:not(:disabled)").forEach((cb) => {
+        cb.checked = e.target.checked;
+        const id = Number(cb.dataset.selectStaff);
+        if (e.target.checked) state.selectedStaff.add(id); else state.selectedStaff.delete(id);
+      });
+      syncBulkBars();
+    });
+
+    // Bulk Attendee Actions
+    $("bulkAttCheckInBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/check-in", { method: "POST", body: JSON.stringify({ reg_ids: [...state.selectedAttendees] }) }));
+        setMessage(`Checked in ${res.updated} attendee(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkAttUncheckBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/uncheck-in", { method: "POST", body: JSON.stringify({ reg_ids: [...state.selectedAttendees] }) }));
+        setMessage(`Reverted check-in for ${res.updated} attendee(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkAttDeleteBtn")?.addEventListener("click", async () => {
+      if (!window.confirm(`Permanently remove ${state.selectedAttendees.size} selected registration(s)?`)) return;
+      try {
+        const res = await readJson(await api("/platform/bulk/delete-registrations", { method: "POST", body: JSON.stringify({ reg_ids: [...state.selectedAttendees] }) }));
+        setMessage(`Removed ${res.deleted} registration(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkAttExportBtn")?.addEventListener("click", () => {
+      const picked = state.attendees.filter((r) => state.selectedAttendees.has(Number(r.reg_id)));
+      downloadCsv("eventnexus-selected-attendees.csv", ["Name", "Email", "Phone", "College", "Event", "Workspace", "Pass Code", "Status", "Checked In"], picked.map((r) => [r.name, r.email, r.phone || "", r.college || "", r.event_name, r.club_name || "", r.pass_code, r.status, Number(r.checked_in) ? "Yes" : "No"]));
+    });
+    $("platformExportAttendeesBtn")?.addEventListener("click", () => {
+      if (!state.attendees.length) return setMessage("No attendee records to export.", "info");
+      downloadCsv("eventnexus-all-attendees.csv", ["Name", "Email", "Phone", "UID", "College", "Event", "Workspace", "Pass Code", "Fee", "Payment", "Status", "Checked In"], state.attendees.map((r) => [r.name, r.email, r.phone || "", r.uid || "", r.college || "", r.event_name, r.club_name || "", r.pass_code, r.fee_amount || 0, r.payment_status, r.status, Number(r.checked_in) ? "Yes" : "No"]));
+    });
+
+    // Bulk Event Actions
+    $("bulkEventsReassignBtn")?.addEventListener("click", async () => {
+      const clubId = Number($("bulkReassignWorkspaceSel").value);
+      if (!clubId) return setMessage("Choose a target workspace first.", "error");
+      try {
+        const res = await readJson(await api("/platform/bulk/reassign-events", { method: "POST", body: JSON.stringify({ event_ids: [...state.selectedEvents], club_id: clubId }) }));
+        setMessage(`Moved ${res.updated} event(s) to the selected workspace.`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkEventsDeleteBtn")?.addEventListener("click", async () => {
+      if (!window.confirm(`Permanently delete ${state.selectedEvents.size} selected event(s) and all their registrations?`)) return;
+      try {
+        const res = await readJson(await api("/platform/bulk/delete-events", { method: "POST", body: JSON.stringify({ event_ids: [...state.selectedEvents] }) }));
+        setMessage(`Deleted ${res.deleted} event(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("platformExportEventsBtn")?.addEventListener("click", () => {
+      if (!state.events.length) return setMessage("No events to export.", "info");
+      downloadCsv("eventnexus-all-events.csv", ["Event", "Workspace", "Category", "Date", "Time", "Location", "Fee", "Registered", "Checked In"], state.events.map((e) => [e.event_name, e.club_name || "", e.category || "", e.event_date, e.event_time, e.location, e.fee || 0, e.registered_count || 0, e.checked_in_count || 0]));
+    });
+
+    // Bulk Staff Actions
+    $("bulkStaffEnableBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/staff-status", { method: "POST", body: JSON.stringify({ staff_ids: [...state.selectedStaff], active: 1 }) }));
+        setMessage(`Enabled ${res.updated} account(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkStaffDisableBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/staff-status", { method: "POST", body: JSON.stringify({ staff_ids: [...state.selectedStaff], active: 0 }) }));
+        setMessage(`Disabled ${res.updated} account(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    $("bulkStaffDeleteBtn")?.addEventListener("click", async () => {
+      if (!window.confirm(`Permanently delete ${state.selectedStaff.size} selected account(s)?`)) return;
+      try {
+        const res = await readJson(await api("/platform/bulk/delete-staff", { method: "POST", body: JSON.stringify({ staff_ids: [...state.selectedStaff] }) }));
+        setMessage(`Deleted ${res.deleted} account(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    // Bulk Support, Cache, Session Revocation & Backup
+    $("bulkResolveSupportBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/resolve-support", { method: "POST" }));
+        setMessage(`Marked ${res.updated} open ticket(s) resolved.`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+    const doClearCache = async () => {
+      try {
+        await readJson(await api("/platform/cache/clear", { method: "POST" }));
+        setMessage("API response cache cleared immediately.", "success");
+      } catch (err) { setMessage(err.message, "error"); }
+    };
+    $("platformClearCacheBtn")?.addEventListener("click", doClearCache);
+    $("platformOverviewCacheClearBtn")?.addEventListener("click", doClearCache);
+
+    $("platformRevokeSessionsBtn")?.addEventListener("click", async () => {
+      if (!window.confirm("Sign out EVERY active user and admin session across all devices right now?")) return;
+      try {
+        const res = await readJson(await api("/platform/sessions/revoke-all", { method: "POST" }));
+        setMessage(res.message || "All active sessions revoked.", "success");
+        sessionStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(TOKEN_KEY);
+        setTimeout(() => window.location.reload(), 1200);
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    $("platformDownloadBackupBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/platform/backup");
+        if (!res.ok) throw new Error("Backup failed.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `eventnexus-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setMessage("Full JSON platform backup downloaded.", "success");
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    $("platformRunReminders").addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/reminders/run", { method: "POST" }));
+        const s = res.stats || {};
+        setMessage(s.mailerConfigured ? `Sent ${s.sent_24h || 0} (24h), ${s.sent_1h || 0} (1h), ${s.sent_post || 0} (post-event).` : "SMTP not configured — use MailPilot (mailpilot.cv) for participant campaigns.", s.mailerConfigured ? "success" : "info");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
+
+    $("platformExportSubscribers").addEventListener("click", () => {
+      if (!state.newsletter.length) return setMessage("No subscribers to export.", "info");
+      downloadCsv("eventnexus-newsletter-subscribers.csv", ["Email", "Source", "Subscribed At"], state.newsletter.map((s) => [s.email, s.source || "footer", s.created_at || ""]));
+    });
+
+    $("platformExportLogsBtn")?.addEventListener("click", () => {
+      if (!state.audit.length) return setMessage("No logs to export.", "info");
+      downloadCsv("eventnexus-activity-log.csv", ["Time", "Category", "Summary", "Actor"], state.audit.map((e) => { const h = humanizeAuditEntry(e); return [formatDate(e.created_at), h.label, h.summary, e.actor || "System"]; }));
+    });
+
+    $("platformEventSearch").addEventListener("input", renderEvents);
+    $("platformAttendeeSearch").addEventListener("input", renderAttendees);
+    $("platformAuditSearch")?.addEventListener("input", renderAudit);
+    $("platformAuditCategory")?.addEventListener("change", renderAudit);
+    document.querySelectorAll("[data-platform-view]").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.platformView)));
+    document.querySelectorAll("[data-platform-jump]").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.platformJump)));
+    document.querySelector(".platform-main").addEventListener("click", handleTableAction);
+    checkExistingSession();
+  });
+})();

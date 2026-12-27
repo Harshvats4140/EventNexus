@@ -20,6 +20,7 @@ x-app-common: &app-common
     DB_NAME: ${DB_NAME:-event_management}
     DB_POOL_LIMIT: ${DB_POOL_LIMIT:-15}
     DB_QUEUE_LIMIT: ${DB_QUEUE_LIMIT:-200}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in root .env}
     ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in root .env}
     AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in root .env}
     PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}

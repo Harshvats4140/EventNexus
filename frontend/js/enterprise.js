@@ -670,12 +670,21 @@
   // =========================================================================
   window.applyStaffRoleUi = function (role, name) {
     const cleanRole = role || "super_admin";
+    const platformTools = new URLSearchParams(window.location.search).get("platformTools") === "1";
+    if (cleanRole === "super_admin" && document.body.dataset.page === "admin" && !platformTools) {
+      window.location.replace("platform-admin.html");
+      return;
+    }
     document.body.classList.remove("role-super_admin", "role-organizer", "role-volunteer");
     document.body.classList.add(`role-${cleanRole}`);
     const badge = document.getElementById("staffRoleBadge");
     if (badge) {
       badge.textContent =
-        cleanRole === "volunteer" ? "Scanner Mode" : cleanRole === "organizer" ? "Organizer Panel" : "Admin Panel";
+        cleanRole === "volunteer" ? "Scanner Mode" : cleanRole === "organizer" ? "Organizer Panel" : platformTools ? "Platform Event Tools" : "Platform Admin";
+    }
+    if (platformTools) {
+      const topbarSubtitle = document.getElementById("topbarSubtitle");
+      if (topbarSubtitle) topbarSubtitle.textContent = "Platform-wide event operations. You can manage events across all workspaces.";
     }
     if (cleanRole === "volunteer" && typeof switchAdminView === "function") {
       switchAdminView("attendees");

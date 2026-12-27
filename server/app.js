@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
@@ -8,6 +9,7 @@ const { db, ensureSchemaUpgrades, pingDatabase, closePool } = require("./db");
 const { streamExecutiveReport, streamEventRosterReport, streamCertificatePdf } = require("./pdfReport");
 const mailer = require("./mailer");
 const { createEnterpriseRouter, hashStaffPassword, verifyStaffPassword } = require("./enterpriseRoutes");
+const { createPlatformRouter } = require("./platformRoutes");
 const { dispatchEventWebhooks } = require("./webhooks");
 const { startReminderScheduler } = require("./scheduler");
 const { getGatewayConfig } = require("./payments");
@@ -18,12 +20,17 @@ const app = express();
 const IS_PROD = process.env.NODE_ENV === "production";
 const PORT = Number(process.env.PORT) || 2000;
 const HOST = process.env.HOST || "0.0.0.0";
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || (IS_PROD ? "" : "ascentcircle.official@gmail.com")).trim().toLowerCase();
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
 const AUTH_SECRET = String(process.env.AUTH_SECRET || "");
+if (!ADMIN_EMAIL) throw new Error("Set ADMIN_EMAIL in server/.env before starting EventNexus.");
 if (!ADMIN_PASSWORD) throw new Error("Set ADMIN_PASSWORD in server/.env before starting EventNexus.");
 if (!AUTH_SECRET) throw new Error("Set AUTH_SECRET in server/.env before starting EventNexus.");
 if (IS_PROD && (ADMIN_PASSWORD.length < 12 || /^(replace|change|your_|admin123)/i.test(ADMIN_PASSWORD))) {
   throw new Error("Production requires a unique ADMIN_PASSWORD with at least 12 characters.");
+}
+if (!IS_PROD && (ADMIN_PASSWORD.length < 12 || /^admin123$/i.test(ADMIN_PASSWORD))) {
+  console.warn("[security] WARNING: ADMIN_PASSWORD is weak. Set a strong 12+ character ADMIN_PASSWORD in server/.env.");
 }
 if (IS_PROD && (Buffer.byteLength(AUTH_SECRET, "utf8") < 32 || /^(replace|change|your_)/i.test(AUTH_SECRET))) {
   throw new Error("Production requires an AUTH_SECRET of at least 32 random bytes.");
@@ -31,6 +38,80 @@ if (IS_PROD && (Buffer.byteLength(AUTH_SECRET, "utf8") < 32 || /^(replace|change
 
 const ADMIN_SALT = crypto.createHash("sha256").update("eventnexus_salt_v1").digest();
 const ADMIN_PASSWORD_KEY = crypto.scryptSync(ADMIN_PASSWORD, ADMIN_SALT, 32);
+
+// Brute-force lockout tracker (5 failed attempts -> 15 min lock per email+IP)
+const LOGIN_FAILURES = new Map();
+const LOCK_MAX_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+const LOGIN_FAILURES_MAX_KEYS = 25000;
+
+function pruneLoginFailures(now = Date.now()) {
+  for (const [key, rec] of LOGIN_FAILURES) {
+    if (now - Number(rec.lastFailureAt || 0) >= LOCK_DURATION_MS) LOGIN_FAILURES.delete(key);
+  }
+}
+
+const loginFailureCleanup = setInterval(() => pruneLoginFailures(), 5 * 60 * 1000);
+loginFailureCleanup.unref();
+
+function checkLoginLockout(key) {
+  const rec = LOGIN_FAILURES.get(key);
+  if (!rec) return { locked: false };
+  if (Date.now() - Number(rec.lastFailureAt || 0) >= LOCK_DURATION_MS) {
+    LOGIN_FAILURES.delete(key);
+    return { locked: false };
+  }
+  if (rec.lockedUntil && Date.now() < rec.lockedUntil) {
+    const mins = Math.max(1, Math.ceil((rec.lockedUntil - Date.now()) / 60000));
+    return { locked: true, mins };
+  }
+  if (rec.lockedUntil && Date.now() >= rec.lockedUntil) {
+    LOGIN_FAILURES.delete(key);
+  }
+  return { locked: false };
+}
+
+function recordLoginFailure(key, email) {
+  pruneLoginFailures();
+  if (!LOGIN_FAILURES.has(key) && LOGIN_FAILURES.size >= LOGIN_FAILURES_MAX_KEYS) {
+    const oldestKey = LOGIN_FAILURES.keys().next().value;
+    if (oldestKey !== undefined) LOGIN_FAILURES.delete(oldestKey);
+  }
+  const cur = LOGIN_FAILURES.get(key) || { count: 0, lockedUntil: 0 };
+  cur.count += 1;
+  cur.lastFailureAt = Date.now();
+  if (cur.count >= LOCK_MAX_ATTEMPTS) {
+    cur.lockedUntil = Date.now() + LOCK_DURATION_MS;
+    logAudit("LOGIN_LOCKED", "security", null, `Locked login for ${email} after ${cur.count} failed attempts (15m cooldown)`, email);
+  }
+  LOGIN_FAILURES.set(key, cur);
+  return cur;
+}
+
+// Session epoch cache for global "Sign Out All Devices" revocation
+let cachedSessionEpoch = { value: 1, checkedAt: 0 };
+
+async function getSessionEpoch() {
+  if (Date.now() - cachedSessionEpoch.checkedAt < 5000) return cachedSessionEpoch.value;
+  try {
+    const [rows] = await db.query("SELECT setting_value FROM platform_settings WHERE setting_key = 'session_epoch' LIMIT 1");
+    const val = Math.max(1, Number(rows[0]?.setting_value || 1));
+    cachedSessionEpoch = { value: val, checkedAt: Date.now() };
+    return val;
+  } catch {
+    return cachedSessionEpoch.value;
+  }
+}
+
+async function bumpSessionEpoch() {
+  const next = (await getSessionEpoch()) + 1;
+  await db.query(
+    "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('session_epoch', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+    [String(next)]
+  );
+  cachedSessionEpoch = { value: next, checkedAt: Date.now() };
+  return next;
+}
 
 // ===============================
 // REVERSE PROXY & SECURITY HEADERS
@@ -87,9 +168,15 @@ app.use(
 );
 
 app.use((req, res, next) => {
-  if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !req.headers.origin) return next();
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  const hasSessionCookie = /(?:^|;\s*)eventnexus_session=/.test(req.headers.cookie || "");
+  if (!origin) {
+    if (hasSessionCookie) return res.status(403).json({ success: false, error: "A same-origin request is required." });
+    return next();
+  }
   const sameOrigin = `${req.protocol}://${req.get("host")}`;
-  if (req.headers.origin === sameOrigin || isAllowedOrigin(req.headers.origin)) return next();
+  if (origin === sameOrigin || isAllowedOrigin(origin)) return next();
   return res.status(403).json({ success: false, error: "Request origin is not allowed." });
 });
 
@@ -196,7 +283,7 @@ function signSessionToken(payloadObj) {
 }
 
 function verifySessionToken(token) {
-  if (!token || typeof token !== "string") return null;
+  if (!token || typeof token !== "string" || token.length > 4096) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
 
@@ -211,7 +298,9 @@ function verifySessionToken(token) {
 
   try {
     const decoded = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
-    if (!decoded.exp || Date.now() > decoded.exp) return null;
+    if (!Number.isFinite(decoded.exp) || !Number.isFinite(decoded.iat) ||
+      decoded.exp <= Date.now() || decoded.iat > Date.now() + 60_000 ||
+      decoded.exp <= decoded.iat || decoded.exp - decoded.iat > 7 * 24 * 60 * 60 * 1000) return null;
     return decoded;
   } catch {
     return null;
@@ -274,9 +363,15 @@ function getEventScopeClause(admin, alias = "e") {
 
 function requireRole(allowedRoles, resolveEventId = null) {
   return async (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("Pragma", "no-cache");
     const session = verifySessionToken(extractAuthToken(req));
     if (!session) {
       return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
+    }
+    const minEpoch = await getSessionEpoch();
+    if (Number(session.epoch || 1) < minEpoch) {
+      return res.status(401).json({ success: false, error: "Session revoked by platform administrator. Please sign in again." });
     }
 
     let role = normalizeRole(session.role);
@@ -284,12 +379,15 @@ function requireRole(allowedRoles, resolveEventId = null) {
     if (session.staff_id) {
       try {
         const [rows] = await db.query(
-          "SELECT staff_id, name, email, role, club_id, active FROM staff_users WHERE staff_id = ? LIMIT 1",
+          "SELECT staff_id, name, email, role, club_id, active, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
           [session.staff_id]
         );
         const staff = rows[0];
         if (!staff || !staff.active) {
           return res.status(401).json({ success: false, error: "This account is inactive. Sign in again or contact an administrator." });
+        }
+        if (Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
+          return res.status(401).json({ success: false, error: "Your account credentials changed. Sign in again to continue." });
         }
         role = normalizeRole(staff.role);
         admin = { ...session, staff_id: staff.staff_id, name: staff.name, email: staff.email, club_id: staff.club_id || null };
@@ -495,18 +593,21 @@ app.get("/api/ready", handleHealthCheck);
 // ===============================
 // ADMIN & ORGANIZER AUTH ROUTES (LOGIN, SIGNUP, FORGOT/RESET, CHANGE PASSWORD)
 // ===============================
-function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
+async function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
   const ttlSec = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
-  const payload = { ...sessionPayload, iat: Date.now(), exp: Date.now() + ttlSec * 1000 };
+  const epoch = await getSessionEpoch();
+  const payload = { ...sessionPayload, epoch, remember_me: rememberMe, iat: Date.now(), exp: Date.now() + ttlSec * 1000 };
   const token = signSessionToken(payload);
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
+  const sameSite = IS_PROD ? "None" : "Lax";
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
   res.setHeader(
     "Set-Cookie",
-    `eventnexus_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttlSec}${secureAttr}`
+    `eventnexus_session=${encodeURIComponent(token)}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${ttlSec}${secureAttr}`
   );
   return res.json({
     success: true,
-    token,
     role: payload.role,
     name: payload.name,
     email: payload.email || null,
@@ -520,44 +621,66 @@ async function handleLogin(req, res) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   const rememberMe = Boolean(req.body?.remember_me);
+
+  if (!email || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address and password." });
+  }
   if (!password || password.length > 256) {
     return res.status(400).json({ success: false, error: "Password is required." });
   }
 
+  const lockKey = `${req.ip}|${email}`;
+  const lockState = checkLoginLockout(lockKey);
+  if (lockState.locked) {
+    return res.status(429).json({
+      success: false,
+      error: `Too many failed sign-in attempts. Please wait ${lockState.mins} minute(s) before trying again.`
+    });
+  }
+
   let sessionPayload = null;
 
-  if (email) {
-    try {
-      const [rows] = await db.query("SELECT * FROM staff_users WHERE LOWER(email) = ? AND active = 1", [email]);
-      if (rows.length === 0 || !verifyStaffPassword(password, rows[0].password_hash)) {
-        return res.status(401).json({ success: false, error: "Invalid email or password." });
-      }
+  try {
+    const [rows] = await db.query("SELECT * FROM staff_users WHERE LOWER(email) = ? AND active = 1", [email]);
+    if (rows.length > 0 && verifyStaffPassword(password, rows[0].password_hash)) {
       const staff = rows[0];
       sessionPayload = {
         role: staff.role,
         name: staff.name,
         email: staff.email,
         staff_id: staff.staff_id,
-        club_id: staff.club_id || null
+        club_id: staff.club_id || null,
+        auth_version: Number(staff.auth_version || 1)
       };
-    } catch {
-      return res.status(500).json({ success: false, error: "Account authentication failed." });
+    } else if (email === ADMIN_EMAIL) {
+      const candidateKey = crypto.scryptSync(password, ADMIN_SALT, 32);
+      if (crypto.timingSafeEqual(candidateKey, ADMIN_PASSWORD_KEY)) {
+        sessionPayload = {
+          role: "super_admin",
+          name: "Platform Owner",
+          email: ADMIN_EMAIL,
+          club_id: null
+        };
+      }
     }
-  } else {
-    const candidateKey = crypto.scryptSync(password, ADMIN_SALT, 32);
-    const valid = crypto.timingSafeEqual(candidateKey, ADMIN_PASSWORD_KEY);
-    if (!valid) {
-      return res.status(401).json({ success: false, error: "Invalid organizer password." });
-    }
-    sessionPayload = {
-      role: "super_admin",
-      name: "Super Admin",
-      email: "admin@eventnexus.local",
-      club_id: null
-    };
+  } catch {
+    return res.status(500).json({ success: false, error: "Account authentication failed." });
   }
 
-  logAudit("ADMIN_LOGIN", "session", sessionPayload.staff_id || null, `${sessionPayload.name} (${sessionPayload.role}) signed in`, sessionPayload.email || "super_admin");
+  if (!sessionPayload) {
+    const failInfo = recordLoginFailure(lockKey, email);
+    const remaining = Math.max(0, LOCK_MAX_ATTEMPTS - failInfo.count);
+    logAudit("LOGIN_FAILED", "security", null, `Failed sign-in attempt for ${email} from ${req.ip}`, email);
+    return res.status(401).json({
+      success: false,
+      error: remaining > 0
+        ? `Invalid email or password (${remaining} attempt${remaining === 1 ? "" : "s"} remaining before temporary lockout).`
+        : "Account temporarily locked for 15 minutes due to repeated failed attempts."
+    });
+  }
+
+  LOGIN_FAILURES.delete(lockKey);
+  logAudit("ADMIN_LOGIN", "session", sessionPayload.staff_id || null, `${sessionPayload.name} (${sessionPayload.role}) signed in`, sessionPayload.email);
   return issueAuthResponse(req, res, sessionPayload, rememberMe);
 }
 
@@ -987,6 +1110,20 @@ app.post("/api/promo-codes/validate", lookupLimiter, async (req, res) => {
 // PUBLIC: REGISTER USER + EVENT (TRANSACTIONAL + WAITLIST + PROMO)
 // ===============================
 app.post("/api/register", registerLimiter, async (req, res) => {
+  try {
+    const [mRows] = await db.query(
+      "SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('maintenance_mode', 'maintenance_message')"
+    );
+    const mMap = Object.fromEntries((mRows || []).map((r) => [r.setting_key, r.setting_value]));
+    if (String(mMap.maintenance_mode || "").toLowerCase() === "true") {
+      return res.status(503).json({
+        success: false,
+        maintenance: true,
+        error: mMap.maintenance_message || "EventNexus is temporarily paused for maintenance. New registrations will reopen shortly."
+      });
+    }
+  } catch { /* ignore if platform_settings table is not yet initialized */ }
+
   const name = String(req.body?.name || "").trim();
   const email = String(req.body?.email || "").trim().toLowerCase();
   const uid = String(req.body?.uid || "").trim();
@@ -1628,10 +1765,13 @@ app.get("/api/all-data", requireAdmin, async (req, res) => {
         e.location,
         e.category,
         e.fee,
+        c.name AS club_name,
+        c.slug AS club_slug,
         r.reg_date
       FROM registrations r
       JOIN users u ON r.user_id = u.user_id
       JOIN events e ON r.event_id = e.event_id
+      LEFT JOIN clubs c ON e.club_id = c.club_id
       LEFT JOIN ticket_tiers t ON r.tier_id = t.tier_id
       LEFT JOIN teams tm ON r.team_id = tm.team_id
       ${scope.clause}
@@ -2582,16 +2722,29 @@ app.post("/api/newsletter", lookupLimiter, async (req, res) => {
   }
 });
 
-// Mount Enterprise SaaS Router (Clubs, Staff RBAC, Tiers, Teams, Custom Forms, Polls, Q&A, Webhooks, Payments, Badges, Offline Sync, Reminders)
+// Mount Enterprise & Platform Control Routers
 app.use("/api", createEnterpriseRouter({ db, mailer, requireRole, requireEventRole: requireRole, lookupLimiter, logAudit }));
+app.use("/api", createPlatformRouter({ db, requireRole, logAudit, apiCache, bumpSessionEpoch }));
 
 // Clean extensionless & multi-club workspace page routes
 app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/admin.html")));
+app.get("/platform-admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/platform-admin.html")));
 app.get("/invite", (req, res) => res.sendFile(path.join(__dirname, "../frontend/invite.html")));
 app.get("/events", (req, res) => res.sendFile(path.join(__dirname, "../frontend/events.html")));
 app.get("/booking", (req, res) => res.sendFile(path.join(__dirname, "../frontend/booking.html")));
 app.get("/discover", (req, res) => res.sendFile(path.join(__dirname, "../frontend/index.html")));
-app.get("/c/:slug", (req, res) => res.sendFile(path.join(__dirname, "../frontend/index.html")));
+app.get("/c/:slug", (req, res) => {
+  // Inject <base href="/"> so relative CSS, JS, logo, and gallery asset paths resolve cleanly under /c/:slug
+  try {
+    const html = fs.readFileSync(path.join(__dirname, "../frontend/index.html"), "utf8");
+    const withBase = html.replace("<head>", '<head>\n  <base href="/">');
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache");
+    res.send(withBase);
+  } catch {
+    res.sendFile(path.join(__dirname, "../frontend/index.html"));
+  }
+});
 
 // ===============================
 // 404 & CENTRALIZED ERROR HANDLERS
