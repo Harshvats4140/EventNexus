@@ -346,6 +346,11 @@ window.downloadCertificate = function (passCode) {
   window.open(`${API_BASE}/certificate?pass_code=${encodeURIComponent(passCode)}`, "_blank");
 };
 
+window.downloadParticipantIdCard = function (passCode) {
+  if (!passCode) return;
+  window.open(`${API_BASE}/participant-id-card?pass_code=${encodeURIComponent(passCode)}`, "_blank", "noopener");
+};
+
 function getSavedEventIds() {
   try {
     return new Set(JSON.parse(localStorage.getItem("eventnexus_saved_events") || "[]").map(Number));
@@ -583,13 +588,13 @@ async function initPortalPage() {
     console.error("Error loading events:", err);
     updateApiStatus(false);
     const countEl = document.getElementById("portalResultCount");
-    if (countEl) countEl.textContent = "Backend offline";
+    if (countEl) countEl.textContent = "Temporarily unavailable";
     container.innerHTML = `
       <div class="empty-state" style="grid-column: 1 / -1;">
         <div class="empty-state-icon">${ICONS.alertCircle}</div>
-        <h3>Unable to reach EventNexus API</h3>
-        <p>Start the backend server (<code>node server/app.js</code>) and refresh — or open <code>http://localhost:2000</code> directly.</p>
-        <button class="btn btn-primary" onclick="window.location.reload()">Retry Connection</button>
+        <h3>We couldn't load events right now</h3>
+        <p>Please check your internet connection and try again in a moment.</p>
+        <button class="btn btn-primary" onclick="window.location.reload()">Try Again</button>
       </div>
     `;
   }
@@ -875,12 +880,14 @@ function initPassLookupModal() {
                       <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">
                           ${escapeHtml(p.name)}${escapeHtml(feeNote)}
                       </div>
+                      ${p.status !== "waitlisted" && Number(p.certificate_released) !== 1 ? `<div class="pass-certificate-status" style="margin:-4px 0 10px;">The organizer has not released certificates yet. Check back later.</div>` : ""}
                       <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         ${
-                          p.status !== "waitlisted"
+                          p.status !== "waitlisted" && Number(p.certificate_released) === 1
                             ? `<button type="button" class="btn btn-primary btn-sm" onclick="downloadCertificate('${escapeHtml(p.pass_code)}')">Certificate PDF</button>`
                             : ""
                         }
+                        ${p.status !== "waitlisted" ? `<button type="button" class="btn btn-secondary btn-sm" onclick="downloadParticipantIdCard('${escapeHtml(p.pass_code)}')">ID card PDF</button>` : ""}
                         <button type="button" class="btn btn-secondary btn-sm" onclick="downloadCalendarInvite(window._lookupPasses[${idx}])">.ics Invite</button>
                         <a href="events.html?id=${p.event_id}" class="btn btn-ghost btn-sm">Event & Review</a>
                         ${
@@ -1573,9 +1580,21 @@ function renderDigitalPass(payload, result) {
   document.getElementById("passQrLabel").textContent = isWaitlist ? "WAITLIST PASS" : "SCAN AT CHECK-IN";
   document.getElementById("passCalendarBtn").onclick = () => downloadCalendarInvite(bookingEvent);
   const certBtn = document.getElementById("passCertBtn");
+  const idCardBtn = document.getElementById("passIdCardBtn");
+  const certReady = Number(bookingEvent?.certificate_released) === 1;
   if (certBtn) {
-    certBtn.style.display = isWaitlist ? "none" : "inline-flex";
+    certBtn.style.display = !isWaitlist && certReady ? "inline-flex" : "none";
     certBtn.onclick = () => downloadCertificate(passCode);
+  }
+  if (idCardBtn) {
+    idCardBtn.style.display = isWaitlist ? "none" : "inline-flex";
+    idCardBtn.onclick = () => downloadParticipantIdCard(passCode);
+  }
+  const certStatus = document.getElementById("passCertificateStatus");
+  if (certStatus) {
+    certStatus.textContent = !isWaitlist && !certReady
+      ? "Your certificate will appear here after the organizer releases it."
+      : "";
   }
 
   formCard.style.display = "none";
@@ -1626,6 +1645,7 @@ async function initAdminPage() {
   bindAdminNavigation();
   bindAdminModals();
   bindAdminFilters();
+  bindCertificateManager();
   initQuickCheckIn();
   initQrScanner();
   initPaymentTracking();
@@ -2212,8 +2232,8 @@ function bindAdminModals() {
         showToast("Save failed", result.error || "Could not save event.", "error");
       }
     } catch {
-      setInlineMessage("eventFormMsg", "Unable to reach backend API.", "error");
-      showToast("Server error", "Unable to reach backend API.", "error");
+      setInlineMessage("eventFormMsg", "We couldn't connect right now. Please try again in a moment.", "error");
+      showToast("Connection issue", "Please check your connection and try again.", "error");
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
@@ -2776,12 +2796,13 @@ function renderAttendeesTable() {
           <td>
             <div class="table-actions">
               ${
-                !isWait
+                !isWait && Number(r.certificate_released) === 1
                   ? `<button type="button" class="btn-icon-sm" title="Download Certificate PDF" onclick="downloadCertificate('${escapeHtml(r.pass_code)}')">
                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
                      </button>`
                   : ""
               }
+              ${!isWait ? `<button type="button" class="btn-icon-sm" title="Download participant ID card" onclick="downloadParticipantIdCard('${escapeHtml(r.pass_code)}')">ID</button>` : ""}
               <button type="button" class="btn-icon-sm danger" title="Cancel Registration" onclick="openCancelRegModal(${r.reg_id})">${ICONS.trash}</button>
             </div>
           </td>
@@ -2855,6 +2876,7 @@ function renderAdminAnnouncements() {
 function renderReportsView() {
   const listEl = document.getElementById("eventReportsList");
   if (!listEl) return;
+  syncCertificateEventSelect();
   if (adminState.events.length === 0) {
     listEl.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:32px; color:var(--text-muted);">No events available.</td></tr>`;
     return;
@@ -2872,6 +2894,7 @@ function renderReportsView() {
             <div class="table-actions">
               <button class="btn btn-secondary btn-sm" onclick="openEventAttendeesModal(${ev.event_id})">Roster</button>
               <button class="btn btn-ghost btn-sm" onclick="downloadEventPdfReport(${ev.event_id})">PDF</button>
+              <button class="btn btn-ghost btn-sm" onclick="downloadEventIdCardsPdf(${ev.event_id})">ID cards</button>
               <button class="btn btn-ghost btn-sm" onclick="exportEventRosterCsv(${ev.event_id})">CSV</button>
             </div>
           </td>
@@ -2879,6 +2902,142 @@ function renderReportsView() {
       `;
     })
     .join("");
+}
+
+function syncCertificateEventSelect() {
+  const select = document.getElementById("certificateEventSelect");
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = `<option value="">Select an event...</option>${adminState.events
+    .map((event) => `<option value="${Number(event.event_id)}">${escapeHtml(event.event_name)}</option>`)
+    .join("")}`;
+  const selected = adminState.events.find((event) => String(event.event_id) === current) || adminState.events[0];
+  select.value = selected ? String(selected.event_id) : "";
+  const disabled = !selected;
+  ["saveCertificateSettingsBtn", "releaseCertificatesBtn", "hideCertificatesBtn", "downloadParticipantIdCardsBtn"]
+    .forEach((id) => { const button = document.getElementById(id); if (button) button.disabled = disabled; });
+  if (selected && select.dataset.loadedEventId !== String(selected.event_id)) {
+    loadCertificateSettings(selected.event_id);
+  } else if (!selected) {
+    const status = document.getElementById("certificateReleaseStatus");
+    if (status) { status.textContent = "No events"; status.className = "badge badge-neutral"; }
+  }
+}
+
+function setCertificateReleaseUi(released) {
+  const status = document.getElementById("certificateReleaseStatus");
+  const releaseBtn = document.getElementById("releaseCertificatesBtn");
+  const hideBtn = document.getElementById("hideCertificatesBtn");
+  if (status) {
+    status.textContent = released ? "Available to participants" : "Not released";
+    status.className = released ? "badge badge-success" : "badge badge-warning";
+  }
+  if (releaseBtn) releaseBtn.style.display = released ? "none" : "inline-flex";
+  if (hideBtn) hideBtn.style.display = released ? "inline-flex" : "none";
+}
+
+async function loadCertificateSettings(eventId) {
+  const select = document.getElementById("certificateEventSelect");
+  const id = Number(eventId);
+  if (!select || !id) return;
+  select.dataset.loadedEventId = "";
+  try {
+    const response = await adminFetch(`/events/${id}/certificate-settings`);
+    const data = await response.json();
+    if (!response.ok || Number(select.value) !== id) throw new Error(data.error || "Could not load certificate details.");
+    const settings = data.settings || {};
+    document.getElementById("certificateTitleInput").value = settings.title || "Certificate of Participation";
+    document.getElementById("certificateIntroInput").value = settings.intro || "This certificate is proudly presented to";
+    document.getElementById("certificateRecognitionInput").value = settings.recognition || "for actively participating in";
+    document.getElementById("certificateSignerInput").value = settings.signatoryName || "Event Organizing Committee";
+    document.getElementById("certificateSignerTitleInput").value = settings.signatoryTitle || "EventNexus - Powered by Ascent Circle";
+    document.getElementById("certificateAccentColorInput").value = /^#[0-9a-f]{6}$/i.test(settings.accentColor || "") ? settings.accentColor : "#4f46e5";
+    select.dataset.loadedEventId = String(id);
+    setCertificateReleaseUi(Boolean(data.released));
+  } catch (error) {
+    if (Number(select.value) === id) setInlineMessage("certificateManagerMessage", error.message || "Could not load certificate details.", "error");
+  }
+}
+
+function readCertificateSettingsForm() {
+  return {
+    title: document.getElementById("certificateTitleInput").value,
+    intro: document.getElementById("certificateIntroInput").value,
+    recognition: document.getElementById("certificateRecognitionInput").value,
+    signatoryName: document.getElementById("certificateSignerInput").value,
+    signatoryTitle: document.getElementById("certificateSignerTitleInput").value,
+    accentColor: document.getElementById("certificateAccentColorInput").value
+  };
+}
+
+function bindCertificateManager() {
+  const select = document.getElementById("certificateEventSelect");
+  select?.addEventListener("change", () => loadCertificateSettings(select.value));
+  document.getElementById("saveCertificateSettingsBtn")?.addEventListener("click", async (event) => {
+    const id = Number(select?.value);
+    if (!id) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const response = await adminFetch(`/events/${id}/certificate-settings`, {
+        method: "PUT",
+        body: JSON.stringify(readCertificateSettingsForm())
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save the certificate design.");
+      setInlineMessage("certificateManagerMessage", "Certificate design saved.", "success", 5000);
+    } catch (error) {
+      setInlineMessage("certificateManagerMessage", error.message || "Could not save the certificate design.", "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("releaseCertificatesBtn")?.addEventListener("click", async (event) => {
+    const id = Number(select?.value);
+    if (!id || !window.confirm("Release certificates for this event? Confirmed participants will be able to download them.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const response = await adminFetch(`/events/${id}/certificates/release`, {
+        method: "POST",
+        body: JSON.stringify(readCertificateSettingsForm())
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Could not release certificates.");
+      select.dataset.loadedEventId = String(id);
+      setCertificateReleaseUi(true);
+      setInlineMessage("certificateManagerMessage", "Certificates are now available to confirmed participants.", "success", 7000);
+      showToast("Certificates released", "Participants can download them from Find My Pass.", "success");
+      await refreshAdminData();
+    } catch (error) {
+      setInlineMessage("certificateManagerMessage", error.message || "Could not release certificates.", "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("hideCertificatesBtn")?.addEventListener("click", async (event) => {
+    const id = Number(select?.value);
+    if (!id || !window.confirm("Hide certificates from participants? They will no longer be able to download them.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const response = await adminFetch(`/events/${id}/certificates/hide`, { method: "POST", body: JSON.stringify({}) });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Could not hide certificates.");
+      setCertificateReleaseUi(false);
+      setInlineMessage("certificateManagerMessage", "Certificates are hidden from participants.", "success", 5000);
+      showToast("Certificates hidden", "Participants can no longer download these certificates.", "success");
+      await refreshAdminData();
+    } catch (error) {
+      setInlineMessage("certificateManagerMessage", error.message || "Could not hide certificates.", "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("downloadParticipantIdCardsBtn")?.addEventListener("click", () => {
+    const id = Number(select?.value);
+    if (id) window.downloadEventIdCardsPdf?.(id);
+  });
 }
 
 function renderAuditLogs() {
@@ -3045,6 +3204,8 @@ function renderRosterModalBody(id) {
   document.getElementById("rosterModalPdfBtn").onclick = () => downloadEventPdfReport(id);
   const badgesBtn = document.getElementById("rosterBadgesPdfBtn");
   if (badgesBtn) badgesBtn.onclick = () => window.downloadEventBadgesPdf(id);
+  const idCardsBtn = document.getElementById("rosterIdCardsPdfBtn");
+  if (idCardsBtn) idCardsBtn.onclick = () => window.downloadEventIdCardsPdf?.(id);
   document.getElementById("rosterBulkCheckInBtn").onclick = async () => {
     const res = await adminFetch("/registrations/bulk-check-in", {
       method: "POST",

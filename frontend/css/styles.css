@@ -1469,6 +1469,26 @@ h1, h2, h3, h4 {
   box-shadow: var(--shadow-md);
 }
 
+.pass-branding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 28px 0;
+}
+
+.pass-branding img {
+  display: block;
+  width: 190px;
+  max-width: 58%;
+  height: auto;
+}
+
+.pass-branding span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 .pass-header {
   background: linear-gradient(135deg, #065f46 0%, #059669 100%);
   color: #ffffff;
@@ -2150,6 +2170,29 @@ body[data-page="admin"] {
   color: var(--text-secondary);
   line-height: 1.55;
   flex: 1;
+}
+
+.certificate-manager-card { margin-bottom: 20px; }
+.certificate-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.certificate-settings-grid .form-group { display: flex; min-width: 0; flex-direction: column; gap: 7px; margin: 0; }
+.certificate-settings-grid .form-group > span { color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+.certificate-settings-grid .input-control,
+.certificate-settings-grid .select-control { min-width: 0; min-height: 40px; }
+.certificate-color-field .input-control { padding: 4px; }
+.certificate-manager-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; }
+.certificate-manager-actions .form-alert { margin: 0; }
+.pass-certificate-status { color: var(--text-muted); font-size: 12px; }
+
+@media (max-width: 900px) {
+  .certificate-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .certificate-settings-grid { grid-template-columns: 1fr; }
+  .certificate-manager-actions { align-items: stretch; flex-direction: column; }
 }
 
 /* ==========================================================================
@@ -5838,7 +5881,7 @@ html.enx-3d-leaving {
 .footer-contact-icon .icon-fill { fill: currentColor; stroke: none; }
 .admin-saas-footer { display: block; margin-top: 34px; padding: 28px 0 8px; border-top: 1px solid var(--border); }
 .admin-footer-grid { display: grid; grid-template-columns: 1.45fr 1fr 1.15fr 1.35fr; gap: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.admin-footer-brand .brand-lockup { display: block; width: 150px; height: auto; }
+.admin-footer-brand .brand-lockup { display: block; width: 150px; height: 36px; }
 .admin-footer-brand p { max-width: 280px; margin: 10px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .admin-footer-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--text-muted); font-size: 12px; }
 .admin-footer-col h4 { margin: 2px 0 3px; color: var(--text-secondary); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
@@ -6073,4 +6116,218 @@ html.enx-3d-leaving {
 }
 @media (prefers-reduced-motion: reduce) {
   .platform-card, .platform-kpis article, .platform-card .data-table tbody tr, .platform-inline-link { transition: none; }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body[data-page="booking"].print-pass-ready {
+    color: #111827 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body[data-page="booking"].print-pass-ready .top-nav,
+  body[data-page="booking"].print-pass-ready .saas-footer,
+  body[data-page="booking"].print-pass-ready #bookingFormCard,
+  body[data-page="booking"].print-pass-ready .booking-grid > aside,
+  body[data-page="booking"].print-pass-ready #passSuccessNotice,
+  body[data-page="booking"].print-pass-ready #passCertificateStatus,
+  body[data-page="booking"].print-pass-ready .pass-actions {
+    display: none !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .booking-page {
+    padding: 0 !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .booking-page > .container-narrow {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .booking-grid {
+    display: block !important;
+  }
+
+  body[data-page="booking"].print-pass-ready #digitalPassCard {
+    display: block !important;
+    width: 100%;
+    max-width: 185mm;
+    margin: 0 auto !important;
+    overflow: hidden;
+    color: #111827 !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-branding {
+    padding: 9mm 10mm 5mm;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-branding img {
+    width: 52mm;
+    max-width: 60%;
+    filter: grayscale(1) contrast(1.5) brightness(.72);
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-branding span {
+    color: #475569 !important;
+    font-size: 9pt;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-header,
+  body[data-page="booking"].print-pass-ready .pass-header.waitlist {
+    padding: 7mm 10mm;
+    color: #111827 !important;
+    background: #f1f5f9 !important;
+    border-bottom: 2px solid #334155;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-header h2 {
+    color: #111827 !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-header > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-header > div:last-child {
+    flex: 0 0 37mm;
+    width: 37mm;
+  }
+
+  body[data-page="booking"].print-pass-ready #passCode {
+    white-space: nowrap !important;
+    font-size: 9pt !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-body {
+    padding: 8mm 10mm 10mm;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-top-split {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 8mm;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-grid {
+    min-width: 0 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6mm;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-field-label {
+    color: #475569 !important;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-field-value {
+    color: #111827 !important;
+    overflow-wrap: anywhere;
+  }
+
+  body[data-page="booking"].print-pass-ready .qr-frame {
+    padding: 3mm;
+    border-color: #cbd5e1;
+    box-shadow: none;
+  }
+
+  body[data-page="booking"].print-pass-ready .pass-perforation {
+    margin: 7mm 0;
+    border-color: #94a3b8;
+  }
+
+  body[data-page="events"].print-flyer-ready {
+    margin: 0 !important;
+    color: #111827 !important;
+    background: #ffffff !important;
+  }
+
+  body[data-page="events"].print-flyer-ready > *:not(#posterModal),
+  body[data-page="events"].print-flyer-ready .saas-footer {
+    display: none !important;
+  }
+
+  body[data-page="events"].print-flyer-ready #posterModal {
+    position: static !important;
+    inset: auto !important;
+    display: flex !important;
+    width: 100%;
+    min-height: 273mm;
+    height: auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body[data-page="events"].print-flyer-ready #posterModal .modal-dialog {
+    width: 160mm !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    margin: auto !important;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    background: #ffffff !important;
+    box-shadow: none;
+    animation: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body[data-page="events"].print-flyer-ready #posterModal .modal-header,
+  body[data-page="events"].print-flyer-ready #posterModal .modal-footer {
+    display: none !important;
+  }
+
+  body[data-page="events"].print-flyer-ready #posterModal .modal-body {
+    padding: 0 !important;
+    flex: 0 0 auto !important;
+  }
+
+  body[data-page="events"].print-flyer-ready .poster-card {
+    border: 0;
+    border-radius: 0;
+    background: #ffffff !important;
+    box-shadow: none;
+  }
+
+  body[data-page="events"].print-flyer-ready .poster-hero {
+    padding: 12mm 10mm 9mm;
+    color: #111827 !important;
+    background: #f1f5f9 !important;
+    border-bottom: 3px solid #4f46e5;
+  }
+
+  body[data-page="events"].print-flyer-ready .poster-hero h2 {
+    color: #111827 !important;
+  }
+
+  body[data-page="events"].print-flyer-ready .poster-body {
+    padding: 12mm;
+    color: #334155 !important;
+    background: #ffffff !important;
+  }
+
+  body[data-page="events"].print-flyer-ready .poster-body .qr-frame {
+    padding: 5mm;
+    border-color: #cbd5e1;
+    box-shadow: none;
+  }
 }

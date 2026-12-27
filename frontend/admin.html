@@ -323,7 +323,7 @@
               stroke-linejoin="round">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
             </svg>
-            Platform Control
+            Site owner area
           </span>
         </a>
 
@@ -1062,7 +1062,7 @@
                   <label
                     style="display:inline-flex; align-items:center; gap:8px; font-size:13.5px; color:var(--text-secondary); cursor:pointer;">
                     <input type="checkbox" id="annSendEmail" checked>
-                    <span>Also broadcast via email to confirmed attendees (if SMTP configured)</span>
+                    <span>Also send this update by email to confirmed attendees</span>
                   </label>
                   <button type="submit" class="btn btn-primary btn-sm" id="annSubmitBtn">Publish Update</button>
                 </div>
@@ -1132,6 +1132,59 @@
                 and check-in totals.</p>
               <button type="button" class="btn btn-secondary btn-sm" onclick="exportEventsCsv()">Download Events
                 CSV</button>
+            </div>
+          </div>
+
+          <div class="panel-card certificate-manager-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Certificate details</h2>
+                <div class="panel-subtitle">Choose what appears on certificates, then release them when they are ready.</div>
+              </div>
+              <span class="badge badge-warning" id="certificateReleaseStatus">Not released</span>
+            </div>
+            <div class="panel-body">
+              <div class="certificate-settings-grid">
+                <label class="form-group">
+                  <span>Event</span>
+                  <select id="certificateEventSelect" class="select-control">
+                    <option value="">Select an event...</option>
+                  </select>
+                </label>
+                <label class="form-group">
+                  <span>Certificate heading</span>
+                  <input id="certificateTitleInput" class="input-control" maxlength="80" value="Certificate of Participation">
+                </label>
+                <label class="form-group">
+                  <span>Opening line</span>
+                  <input id="certificateIntroInput" class="input-control" maxlength="120" value="This certificate is proudly presented to">
+                </label>
+                <label class="form-group">
+                  <span>Recognition line</span>
+                  <input id="certificateRecognitionInput" class="input-control" maxlength="120" value="for actively participating in">
+                </label>
+                <label class="form-group">
+                  <span>Signature name</span>
+                  <input id="certificateSignerInput" class="input-control" maxlength="80" value="Event Organizing Committee">
+                </label>
+                <label class="form-group">
+                  <span>Signature title</span>
+                  <input id="certificateSignerTitleInput" class="input-control" maxlength="80" value="EventNexus - Powered by Ascent Circle">
+                </label>
+                <label class="form-group certificate-color-field">
+                  <span>Highlight colour</span>
+                  <input id="certificateAccentColorInput" class="input-control" type="color" value="#4f46e5" aria-label="Certificate highlight colour">
+                </label>
+              </div>
+              <div class="certificate-manager-actions">
+                <div id="certificateManagerMessage" class="form-alert" role="status" aria-live="polite"></div>
+                <div class="table-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="saveCertificateSettingsBtn">Save design</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="releaseCertificatesBtn">Release certificates</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="hideCertificatesBtn" style="display:none;">Hide certificates</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="downloadParticipantIdCardsBtn">Print all participant ID cards</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1220,8 +1273,8 @@
             <div class="panel-card superadmin-only">
               <div class="panel-header">
                 <div>
-                  <h2 class="panel-title">Staff RBAC Accounts</h2>
-                  <div class="panel-subtitle">Add gate Volunteers (Scanner-Only) or Event Organizers</div>
+                  <h2 class="panel-title">Team &amp; Staff Accounts</h2>
+                  <div class="panel-subtitle">Add gate check-in volunteers or event organizers</div>
                 </div>
               </div>
               <div class="panel-body">
@@ -1316,15 +1369,15 @@
                       <select id="whChannel" class="select-control" style="width:100%;">
                         <option value="discord">Discord</option>
                         <option value="slack">Slack</option>
-                        <option value="generic">Generic JSON</option>
+                        <option value="generic">Custom App Link</option>
                       </select>
                     </div>
-                    <div class="form-group full"><label class="form-label" for="whUrl">Webhook URL</label><input
+                    <div class="form-group full"><label class="form-label" for="whUrl">Notification URL</label><input
                         type="url" id="whUrl" class="input-control" placeholder="https://discord.com/api/webhooks/..."
                         required></div>
                   </div>
                   <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Save
-                      Webhook</button></div>
+                      Notification</button></div>
                   <div id="webhookFormMsg" class="form-alert" role="status"></div>
                 </form>
                 <div id="adminWebhooksList" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -1438,7 +1491,7 @@
             </div>
             <div class="admin-footer-col"><h4>Explore</h4><a href="index.html">Discover events</a><a href="index.html#events-directory">Event directory</a><a href="index.html#gallery">Event photos</a><a href="admin.html?signup=1">Create a free workspace</a></div>
             <div class="admin-footer-col"><h4>Policies &amp; Help</h4><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="terms.html#community-guidelines">Community guidelines</a><a href="index.html#faq">Frequently asked questions</a><a href="index.html#support">Help &amp; support</a></div>
-            <div class="admin-footer-col"><h4>Contact</h4><a href="mailto:ascentcircle.official@gmail.com">ascentcircle.official@gmail.com</a><a href="tel:+918708083952">+91 8708083952</a><a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer">Join the WhatsApp community</a><a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer">Ascent Circle on LinkedIn</a><a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer">@ascent_circle</a><a href="/api/health" id="footerSystemStatusLink" target="_blank" rel="noopener noreferrer">System status</a></div>
+            <div class="admin-footer-col"><h4>Contact</h4><a href="mailto:ascentcircle.official@gmail.com">ascentcircle.official@gmail.com</a><a href="tel:+918708083952">+91 8708083952</a><a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer">Join the WhatsApp community</a><a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer">Ascent Circle on LinkedIn</a><a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer">@ascent_circle</a></div>
           </div>
           <div class="admin-footer-bottom"><span>&copy; 2026 EventNexus. All rights reserved.</span><span>Free forever &bull; Powered by <strong>Ascent Circle</strong></span></div>
         </footer>
@@ -1583,6 +1636,7 @@
         <h3 id="rosterModalTitle">Event Attendees</h3>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-secondary btn-sm" id="rosterBadgesPdfBtn">Badges PDF</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rosterIdCardsPdfBtn">Participant ID cards</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rosterBulkCheckInBtn">Check In All</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rosterModalPdfBtn">PDF Roster</button>
           <button type="button" class="btn btn-secondary btn-sm" id="rosterModalExportBtn">Export CSV</button>
