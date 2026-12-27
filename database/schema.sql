@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS clubs (
   custom_domain_verified TINYINT(1) NOT NULL DEFAULT 0,
   custom_domain_token VARCHAR(64) DEFAULT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_clubs_slug (slug)
+  UNIQUE KEY uq_clubs_slug (slug),
+  UNIQUE KEY uq_clubs_custom_domain (custom_domain)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS staff_users (
@@ -43,7 +44,7 @@ CREATE TABLE IF NOT EXISTS workspace_invitations (
   invited_by INT NOT NULL,
   name VARCHAR(100) NOT NULL,
   email VARCHAR(120) NOT NULL,
-  role ENUM('volunteer') NOT NULL DEFAULT 'volunteer',
+  role ENUM('organizer', 'volunteer') NOT NULL DEFAULT 'volunteer',
   token_hash CHAR(64) NOT NULL,
   status ENUM('pending', 'accepted', 'revoked', 'expired') NOT NULL DEFAULT 'pending',
   delivery_status ENUM('not_configured', 'sent', 'failed') NOT NULL DEFAULT 'not_configured',
@@ -83,6 +84,7 @@ CREATE TABLE IF NOT EXISTS events (
   max_slots INT DEFAULT NULL,
   fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   club_id INT DEFAULT NULL,
+  created_by_staff_id INT DEFAULT NULL,
   team_enabled TINYINT(1) NOT NULL DEFAULT 0,
   max_team_size INT NOT NULL DEFAULT 4,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -133,6 +135,7 @@ CREATE TABLE IF NOT EXISTS registrations (
   fee_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   promo_code VARCHAR(40) DEFAULT NULL,
   discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  registration_source VARCHAR(120) DEFAULT NULL,
   payment_status ENUM('not_required', 'pending', 'paid') NOT NULL DEFAULT 'not_required',
   payment_method ENUM('cash', 'bank_transfer', 'upi', 'other') DEFAULT NULL,
   payment_reference VARCHAR(120) DEFAULT NULL,
@@ -152,6 +155,16 @@ CREATE TABLE IF NOT EXISTS registrations (
   CONSTRAINT chk_registrations_discount CHECK (discount_amount >= 0),
   CONSTRAINT fk_registrations_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
   CONSTRAINT fk_registrations_event FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS event_view_metrics (
+  event_id INT NOT NULL,
+  view_date DATE NOT NULL,
+  view_count INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (event_id, view_date),
+  INDEX idx_event_views_date (view_date, event_id),
+  CONSTRAINT fk_event_views_event FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS promo_codes (

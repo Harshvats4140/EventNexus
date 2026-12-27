@@ -675,7 +675,7 @@
     const badge = document.getElementById("staffRoleBadge");
     if (badge) {
       badge.textContent =
-        cleanRole === "volunteer" ? "Volunteer" : cleanRole === "organizer" ? "Organizer" : "Admin";
+        cleanRole === "volunteer" ? "Scanner Mode" : cleanRole === "organizer" ? "Organizer Panel" : "Admin Panel";
     }
     if (cleanRole === "volunteer" && typeof switchAdminView === "function") {
       switchAdminView("attendees");
@@ -685,9 +685,24 @@
     }
   };
 
+  window.updateSupportTicketStatus = async function (ticketId, status) {
+    const res = await adminFetch(`/support/${ticketId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status })
+    });
+    if (res.ok) {
+      showToast("Ticket updated", `Marked as ${status}.`, "success");
+      refreshEnterpriseAdminData();
+    } else {
+      showToast("Update failed", "Could not update support ticket.", "error");
+    }
+  };
+
   window.downloadEventBadgesPdf = function (eventId) {
     if (!eventId) return;
-    window.open(`${API_BASE}/events/${eventId}/badges-pdf`, "_blank");
+    if (typeof window.downloadAuthenticatedPdf === "function") {
+      window.downloadAuthenticatedPdf(`/events/${eventId}/badges-pdf`, `eventnexus-badges-${eventId}.pdf`);
+    }
   };
 
   async function loadProgramEnterpriseExtras(eventId) {
@@ -997,12 +1012,56 @@
     if (document.body.classList.contains("role-volunteer")) return;
 
     const isSuperAdmin = document.body.classList.contains("role-super_admin");
-    const [clubsRes, hooksRes, remRes, staffRes] = await Promise.all([
+    const [clubsRes, hooksRes, remRes, staffRes, supRes, subRes] = await Promise.all([
       adminFetch(isSuperAdmin ? "/clubs" : "/workspace").catch(() => null),
       isSuperAdmin ? adminFetch("/webhooks").catch(() => null) : Promise.resolve(null),
       isSuperAdmin ? adminFetch("/reminders/stats").catch(() => null) : Promise.resolve(null),
-      isSuperAdmin ? adminFetch("/staff").catch(() => null) : Promise.resolve(null)
+      isSuperAdmin ? adminFetch("/staff").catch(() => null) : Promise.resolve(null),
+      isSuperAdmin ? adminFetch("/support").catch(() => null) : Promise.resolve(null),
+      isSuperAdmin ? adminFetch("/newsletter").catch(() => null) : Promise.resolve(null)
     ]);
+
+    if (supRes?.ok) {
+      const tickets = await supRes.json().catch(() => []);
+      const supEl = document.getElementById("adminSupportList");
+      if (supEl) {
+        supEl.innerHTML =
+          tickets.length === 0
+            ? `<div style="font-size:13px; color:var(--text-muted);">No support requests submitted yet.</div>`
+            : tickets
+                .map(
+                  (t) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:flex-start; gap:12px; padding:12px 14px;">
+                    <div style="flex:1;">
+                      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                        <span class="mono" style="font-size:12px; font-weight:700; color:var(--accent);">${escapeHtml(t.ticket_ref)}</span>
+                        <span class="badge ${t.status === "resolved" ? "badge-success" : "badge-warning"}">${escapeHtml(t.status)}</span>
+                        <span class="badge badge-neutral">${escapeHtml(t.category)}</span>
+                      </div>
+                      <div style="font-size:13.5px; font-weight:600;">${escapeHtml(t.name)} <span style="font-weight:400; color:var(--text-muted);">(${escapeHtml(t.email)})</span></div>
+                      <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">${escapeHtml(t.message)}</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="updateSupportTicketStatus(${t.ticket_id}, '${t.status === "resolved" ? "open" : "resolved"}')">
+                      ${t.status === "resolved" ? "Reopen" : "Mark Resolved"}
+                    </button>
+                  </div>`
+                )
+                .join("");
+      }
+    }
+
+    if (subRes?.ok) {
+      const subs = await subRes.json().catch(() => []);
+      const countEl = document.getElementById("adminSubscribersCount");
+      if (countEl) countEl.textContent = `${subs.length} subscriber${subs.length === 1 ? "" : "s"}`;
+      const listEl = document.getElementById("adminSubscribersList");
+      if (listEl) {
+        listEl.innerHTML =
+          subs.length === 0
+            ? "No newsletter subscribers yet."
+            : `<strong>Recent Event Alert Subscribers:</strong> ${subs.slice(0, 12).map((s) => escapeHtml(s.email)).join(", ")}${subs.length > 12 ? ` (+${subs.length - 12} more)` : ""}`;
+      }
+    }
 
     if (clubsRes?.ok) {
       const clubsPayload = await clubsRes.json();

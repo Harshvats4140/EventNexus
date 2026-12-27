@@ -239,11 +239,30 @@ function normalizeRole(role) {
   return "";
 }
 
+function getEventScopeClause(admin, alias = "e") {
+  if (!admin || admin.role === "super_admin") {
+    return { clause: "", andClause: "", params: [] };
+  }
+  const colPrefix = alias ? `${alias}.` : "";
+  if (admin.role === "organizer" && admin.staff_id) {
+    return {
+      clause: `WHERE ${colPrefix}club_id = ? AND (${colPrefix}created_by_staff_id IS NULL OR ${colPrefix}created_by_staff_id = ?)`,
+      andClause: `AND ${colPrefix}club_id = ? AND (${colPrefix}created_by_staff_id IS NULL OR ${colPrefix}created_by_staff_id = ?)`,
+      params: [admin.club_id, admin.staff_id]
+    };
+  }
+  return {
+    clause: `WHERE ${colPrefix}club_id = ?`,
+    andClause: `AND ${colPrefix}club_id = ?`,
+    params: [admin.club_id]
+  };
+}
+
 function requireRole(allowedRoles, resolveEventId = null) {
   return async (req, res, next) => {
     const session = verifySessionToken(extractAuthToken(req));
     if (!session) {
-      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to the Organizer Console." });
+      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
     }
 
     let role = normalizeRole(session.role);
@@ -256,7 +275,7 @@ function requireRole(allowedRoles, resolveEventId = null) {
         );
         const staff = rows[0];
         if (!staff || !staff.active) {
-          return res.status(401).json({ success: false, error: "This staff account is inactive. Sign in again or contact an administrator." });
+          return res.status(401).json({ success: false, error: "This account is inactive. Sign in again or contact an administrator." });
         }
         role = normalizeRole(staff.role);
         admin = { ...session, staff_id: staff.staff_id, name: staff.name, email: staff.email, club_id: staff.club_id || null };
@@ -266,16 +285,20 @@ function requireRole(allowedRoles, resolveEventId = null) {
       }
     }
     if (!role) {
-      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to the Organizer Console." });
+      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
     }
     if (!allowedRoles.includes(role)) {
-      return res.status(403).json({ success: false, error: `Access denied for role "${role}". Organizer privileges required.` });
+      const reqLabel =
+        allowedRoles.length === 1 && allowedRoles[0] === "super_admin"
+          ? "Website Administrator"
+          : "Organizer";
+      return res.status(403).json({ success: false, error: `Access denied. ${reqLabel} privileges are required for this action.` });
     }
 
     if (role !== "super_admin" && !admin.club_id) {
-      return res.status(403).json({ success: false, error: "This staff account is not assigned to a club workspace." });
+      return res.status(403).json({ success: false, error: "This account is not assigned to a workspace." });
     }
-    req.admin = { ...admin, role, name: admin.name || "Super Admin" };
+    req.admin = { ...admin, role, name: admin.name || "Admin" };
 
     if (resolveEventId && role !== "super_admin") {
       try {
@@ -289,12 +312,13 @@ function requireRole(allowedRoles, resolveEventId = null) {
           return res.status(404).json({ success: false, error: "Event not found." });
         }
         const placeholders = eventIds.map(() => "?").join(", ");
+        const scope = getEventScopeClause(req.admin, "");
         const [rows] = await db.query(
-          `SELECT event_id FROM events WHERE event_id IN (${placeholders}) AND club_id = ?`,
-          [...eventIds, req.admin.club_id]
+          `SELECT event_id FROM events WHERE event_id IN (${placeholders}) ${scope.andClause}`,
+          [...eventIds, ...scope.params]
         );
         if (rows.length !== eventIds.length) {
-          return res.status(404).json({ success: false, error: "Event not found." });
+          return res.status(403).json({ success: false, error: "You can only manage events organized under your own account." });
         }
         req.scopedEventIds = eventIds;
         req.scopedEventId = eventIds[0];
@@ -781,8 +805,65 @@ app.get("/api/events", async (req, res) => {
 });
 
 // ===============================
+// ADMIN: EVENTS IN THE CURRENT WORKSPACE
+// Keep organizer counts aligned with the workspace-scoped attendee directory.
+// Public event discovery intentionally remains global.
+// ===============================
+app.get("/api/admin/events", requireAdmin, async (req, res) => {
+  try {
+    const [rows] = await db.query(`
+      SELECT
+        e.*,
+        COALESCE(reg.registered_count, 0) AS registered_count,
+        COALESCE(reg.waitlist_count, 0) AS waitlist_count,
+        COALESCE(reg.checked_in_count, 0) AS checked_in_count,
+        COALESCE(rev.avg_rating, 0) AS avg_rating,
+        COALESCE(rev.review_count, 0) AS review_count
+      FROM events e
+      LEFT JOIN (
+        SELECT
+          event_id,
+          SUM(CASE WHEN status IS NULL OR status = 'confirmed' THEN 1 ELSE 0 END) AS registered_count,
+          SUM(CASE WHEN status = 'waitlisted' THEN 1 ELSE 0 END) AS waitlist_count,
+          SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) AS checked_in_count
+        FROM registrations
+        GROUP BY event_id
+      ) reg ON reg.event_id = e.event_id
+      LEFT JOIN (
+        SELECT event_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count
+        FROM reviews
+        GROUP BY event_id
+      ) rev ON rev.event_id = e.event_id
+      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
+      ORDER BY e.event_date ASC, e.event_id DESC
+    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
+    res.json(rows);
+  } catch (err) {
+    console.error("Admin events error:", err);
+    res.status(500).json({ error: "Failed to load workspace events." });
+  }
+});
+
+// ===============================
 // PUBLIC: SINGLE EVENT
 // ===============================
+app.post("/api/events/:id/view", lookupLimiter, async (req, res) => {
+  const eventId = Number(req.params.id);
+  if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
+  try {
+    const [events] = await db.query("SELECT event_id FROM events WHERE event_id = ? LIMIT 1", [eventId]);
+    if (!events.length) return res.status(404).json({ success: false, error: "Event not found." });
+    await db.query(
+      `INSERT INTO event_view_metrics (event_id, view_date, view_count) VALUES (?, CURRENT_DATE(), 1)
+       ON DUPLICATE KEY UPDATE view_count = view_count + 1`,
+      [eventId]
+    );
+    res.status(204).end();
+  } catch {
+    res.status(503).json({ success: false, error: "Could not record this event view." });
+  }
+});
+
 app.get("/api/events/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) {
@@ -889,6 +970,7 @@ app.post("/api/register", registerLimiter, async (req, res) => {
   const college = String(req.body?.college || "").trim();
   const phone = String(req.body?.phone || "").trim();
   const user_type = String(req.body?.user_type || "").trim().toLowerCase();
+  const registrationSource = String(req.body?.registration_source || "").trim().replace(/[^a-zA-Z0-9 _.:/-]/g, "").slice(0, 120) || "direct";
   const event_id = Number(req.body?.event_id);
   const allow_waitlist = req.body?.allow_waitlist === true;
   const rawPromo = String(req.body?.promo_code || "").trim().toUpperCase();
@@ -1066,9 +1148,9 @@ app.post("/api/register", registerLimiter, async (req, res) => {
 
     const passCode = generatePassCode();
     const [regRes] = await conn.query(
-      `INSERT INTO registrations (user_id, event_id, tier_id, team_id, custom_answers_json, status, pass_code, fee_amount, promo_code, discount_amount, payment_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, event_id, resolvedTierId, resolvedTeamId, answersJson, regStatus, passCode, finalFee, appliedPromo, discountAmount, paymentStatus]
+      `INSERT INTO registrations (user_id, event_id, tier_id, team_id, custom_answers_json, status, pass_code, fee_amount, promo_code, discount_amount, registration_source, payment_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, event_id, resolvedTierId, resolvedTeamId, answersJson, regStatus, passCode, finalFee, appliedPromo, discountAmount, registrationSource, paymentStatus]
     );
     const regId = regRes.insertId;
 
@@ -1350,13 +1432,56 @@ app.get("/api/events/:id/announcements", async (req, res) => {
 });
 
 // ===============================
-// ADMIN: EVENTS CRUD
+// ADMIN & ORGANIZER: SCOPED EVENTS LIST + CRUD
 // ===============================
+app.get("/api/admin/events", requireStaff, async (req, res) => {
+  const scope = getEventScopeClause(req.admin, "e");
+  try {
+    const [rows] = await db.query(
+      `
+      SELECT
+        e.*,
+        c.name AS club_name,
+        c.slug AS club_slug,
+        COALESCE(reg.registered_count, 0) AS registered_count,
+        COALESCE(reg.waitlist_count, 0) AS waitlist_count,
+        COALESCE(reg.checked_in_count, 0) AS checked_in_count,
+        COALESCE(rev.avg_rating, 0) AS avg_rating,
+        COALESCE(rev.review_count, 0) AS review_count
+      FROM events e
+      LEFT JOIN clubs c ON c.club_id = e.club_id
+      LEFT JOIN (
+        SELECT
+          event_id,
+          SUM(CASE WHEN status IS NULL OR status = 'confirmed' THEN 1 ELSE 0 END) AS registered_count,
+          SUM(CASE WHEN status = 'waitlisted' THEN 1 ELSE 0 END) AS waitlist_count,
+          SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) AS checked_in_count
+        FROM registrations
+        GROUP BY event_id
+      ) reg ON reg.event_id = e.event_id
+      LEFT JOIN (
+        SELECT event_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count
+        FROM reviews
+        GROUP BY event_id
+      ) rev ON rev.event_id = e.event_id
+      ${scope.clause}
+      ORDER BY e.event_date ASC, e.event_id DESC
+      `,
+      scope.params
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("Scoped admin events error:", err);
+    res.status(500).json({ error: "Failed to load managed events." });
+  }
+});
+
 app.post("/api/add-event", requireAdmin, async (req, res) => {
   const { data, error } = validateEventPayload(req.body);
   if (error) return res.status(400).json({ success: false, error });
 
   if (req.admin.role !== "super_admin") data.club_id = req.admin.club_id;
+  const createdByStaffId = req.admin.staff_id || null;
 
   try {
     if (data.club_id === null) {
@@ -1368,9 +1493,9 @@ app.post("/api/add-event", requireAdmin, async (req, res) => {
       if (clubRows.length === 0) return res.status(400).json({ success: false, error: "Select a valid club workspace." });
     }
     const [result] = await db.query(
-      `INSERT INTO events (event_name, location, event_date, event_time, description, event_type, max_slots, fee, category, cover_url, club_id, team_enabled, max_team_size)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [data.event_name, data.location, data.event_date, data.event_time, data.description, data.event_type, data.max_slots, data.fee, data.category, data.cover_url, data.club_id, data.team_enabled, data.max_team_size]
+      `INSERT INTO events (event_name, location, event_date, event_time, description, event_type, max_slots, fee, category, cover_url, club_id, created_by_staff_id, team_enabled, max_team_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [data.event_name, data.location, data.event_date, data.event_time, data.description, data.event_type, data.max_slots, data.fee, data.category, data.cover_url, data.club_id, createdByStaffId, data.team_enabled, data.max_team_size]
     );
     logAudit("EVENT_CREATED", "event", result.insertId, `Created "${data.event_name}" (${data.event_date})`, req.admin.name);
     res.json({ success: true, event_id: result.insertId });
@@ -1443,7 +1568,8 @@ app.delete("/api/delete-event/:id", requireEventAdmin((req) => req.params.id), a
 // ===============================
 // ADMIN: CRM DIRECTORY, PAYMENTS & CHECK-IN
 // ===============================
-app.get("/api/all-data", requireAdmin, async (req, res) => {
+app.get("/api/all-data", requireStaff, async (req, res) => {
+  const scope = getEventScopeClause(req.admin, "e");
   try {
     const [rows] = await db.query(`
       SELECT
@@ -1485,9 +1611,9 @@ app.get("/api/all-data", requireAdmin, async (req, res) => {
       JOIN events e ON r.event_id = e.event_id
       LEFT JOIN ticket_tiers t ON r.tier_id = t.tier_id
       LEFT JOIN teams tm ON r.team_id = tm.team_id
-      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
+      ${scope.clause}
       ORDER BY r.reg_date DESC, r.reg_id DESC
-    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
+    `, scope.params);
     res.json(rows);
   } catch (err) {
     console.error("All data error:", err);
@@ -1772,14 +1898,15 @@ app.delete("/api/registrations/:regId", requireEventAdmin((req) => relatedEventI
 // ADMIN: PROMO CODES CRUD
 // ===============================
 app.get("/api/promo-codes", requireAdmin, async (req, res) => {
+  const scope = getEventScopeClause(req.admin, "e");
   try {
     const [rows] = await db.query(`
       SELECT p.*, e.event_name
       FROM promo_codes p
       LEFT JOIN events e ON p.event_id = e.event_id
-      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
+      ${scope.clause}
       ORDER BY p.created_at DESC
-    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
+    `, scope.params);
     res.json(rows);
   } catch (err) {
     console.error("Promo list error:", err);
@@ -1872,14 +1999,15 @@ app.delete("/api/promo-codes/:id", requireEventAdmin((req) => relatedEventId("pr
 // ADMIN: ANNOUNCEMENTS & BROADCAST
 // ===============================
 app.get("/api/announcements", requireAdmin, async (req, res) => {
+  const scope = getEventScopeClause(req.admin, "e");
   try {
     const [rows] = await db.query(`
       SELECT a.*, e.event_name
       FROM announcements a
       JOIN events e ON a.event_id = e.event_id
-      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
+      ${scope.clause}
       ORDER BY a.created_at DESC
-    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
+    `, scope.params);
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: "Failed to load announcements." });
@@ -1958,7 +2086,7 @@ app.get("/api/audit-logs", requireRole(["super_admin"]), async (req, res) => {
 // ADMIN: PDF REPORTS
 // ===============================
 app.get("/api/report", requireAdmin, async (req, res) => {
-  const scope = req.admin.role === "super_admin" ? null : req.admin.club_id;
+  const scope = getEventScopeClause(req.admin, "e");
   try {
     const [[events], [users], [registrations]] = await Promise.all([
       db.query(`
@@ -1966,22 +2094,22 @@ app.get("/api/report", requireAdmin, async (req, res) => {
           SUM(CASE WHEN r.reg_id IS NOT NULL AND (r.status IS NULL OR r.status = 'confirmed') THEN 1 ELSE 0 END) AS registered_count
         FROM events e
         LEFT JOIN registrations r ON e.event_id = r.event_id
-        ${scope === null ? "" : "WHERE e.club_id = ?"}
+        ${scope.clause}
         GROUP BY e.event_id
         ORDER BY e.event_date ASC
-      `, scope === null ? [] : [scope]),
-      scope === null
+      `, scope.params),
+      req.admin.role === "super_admin"
         ? db.query("SELECT * FROM users ORDER BY created_at DESC")
-        : db.query(`SELECT DISTINCT u.* FROM users u JOIN registrations r ON u.user_id = r.user_id JOIN events e ON r.event_id = e.event_id WHERE e.club_id = ? ORDER BY u.created_at DESC`, [scope]),
+        : db.query(`SELECT DISTINCT u.* FROM users u JOIN registrations r ON u.user_id = r.user_id JOIN events e ON r.event_id = e.event_id ${scope.clause} ORDER BY u.created_at DESC`, scope.params),
       db.query(`
         SELECT r.reg_id, r.pass_code,
                COALESCE(r.status, 'confirmed') AS status, r.checked_in, u.name, u.email, e.event_name
         FROM registrations r
         JOIN users u ON r.user_id = u.user_id
         JOIN events e ON r.event_id = e.event_id
-        ${scope === null ? "" : "WHERE e.club_id = ?"}
+        ${scope.clause}
         ORDER BY r.reg_date DESC
-      `, scope === null ? [] : [scope])
+      `, scope.params)
     ]);
     streamExecutiveReport(res, { events, users, registrations });
   } catch (err) {
@@ -2325,12 +2453,37 @@ app.post("/api/support", lookupLimiter, async (req, res) => {
   }
 });
 
-app.get("/api/support", requireAdmin, async (req, res) => {
+app.get("/api/support", requireRole(["super_admin"]), async (req, res) => {
   try {
     const [rows] = await db.query("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 100");
     res.json(rows);
   } catch {
     res.status(500).json({ error: "Failed to load support tickets." });
+  }
+});
+
+app.patch("/api/support/:id", requireRole(["super_admin"]), async (req, res) => {
+  const id = Number(req.params.id);
+  const status = String(req.body?.status || "").trim();
+  if (!Number.isInteger(id) || id < 1 || !["open", "in_progress", "resolved"].includes(status)) {
+    return res.status(400).json({ success: false, error: "Invalid ticket ID or status." });
+  }
+  try {
+    const [result] = await db.query("UPDATE support_tickets SET status = ? WHERE ticket_id = ?", [status, id]);
+    if (result.affectedRows === 0) return res.status(404).json({ success: false, error: "Support ticket not found." });
+    logAudit("SUPPORT_UPDATED", "support", id, `Ticket #${id} marked ${status}`, req.admin.name);
+    res.json({ success: true, status });
+  } catch {
+    res.status(500).json({ success: false, error: "Failed to update support ticket." });
+  }
+});
+
+app.get("/api/newsletter", requireRole(["super_admin"]), async (req, res) => {
+  try {
+    const [rows] = await db.query("SELECT * FROM newsletter_subscribers ORDER BY created_at DESC LIMIT 200");
+    res.json(rows);
+  } catch {
+    res.status(500).json({ error: "Failed to load subscribers." });
   }
 });
 

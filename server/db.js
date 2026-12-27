@@ -160,6 +160,7 @@ async function ensureSchemaUpgrades() {
       fee_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
       promo_code VARCHAR(40) DEFAULT NULL,
       discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+      registration_source VARCHAR(120) DEFAULT NULL,
       payment_status ENUM('not_required','pending','paid') NOT NULL DEFAULT 'not_required',
       payment_method ENUM('cash','bank_transfer','upi','other') DEFAULT NULL,
       payment_reference VARCHAR(120) DEFAULT NULL,
@@ -169,6 +170,15 @@ async function ensureSchemaUpgrades() {
       UNIQUE KEY uniq_pass_code (pass_code),
       INDEX idx_registrations_event_status (event_id, status, reg_date, reg_id),
       FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+      FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS event_view_metrics (
+      event_id INT NOT NULL,
+      view_date DATE NOT NULL,
+      view_count INT UNSIGNED NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (event_id, view_date),
+      INDEX idx_event_views_date (view_date, event_id),
       FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS promo_codes (
@@ -269,7 +279,7 @@ async function ensureSchemaUpgrades() {
       invited_by INT NOT NULL,
       name VARCHAR(100) NOT NULL,
       email VARCHAR(120) NOT NULL,
-      role ENUM('volunteer') NOT NULL DEFAULT 'volunteer',
+      role ENUM('organizer','volunteer') NOT NULL DEFAULT 'volunteer',
       token_hash CHAR(64) NOT NULL,
       status ENUM('pending','accepted','revoked','expired') NOT NULL DEFAULT 'pending',
       delivery_status ENUM('not_configured','sent','failed') NOT NULL DEFAULT 'not_configured',
@@ -399,6 +409,7 @@ async function ensureSchemaUpgrades() {
     { table: "events", column: "cover_url", ddl: "ALTER TABLE events ADD COLUMN cover_url VARCHAR(500) DEFAULT NULL AFTER category" },
     { table: "events", column: "fee", ddl: "ALTER TABLE events ADD COLUMN fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER max_slots" },
     { table: "events", column: "club_id", ddl: "ALTER TABLE events ADD COLUMN club_id INT DEFAULT NULL AFTER fee" },
+    { table: "events", column: "created_by_staff_id", ddl: "ALTER TABLE events ADD COLUMN created_by_staff_id INT DEFAULT NULL AFTER club_id" },
     { table: "events", column: "team_enabled", ddl: "ALTER TABLE events ADD COLUMN team_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER club_id" },
     { table: "events", column: "max_team_size", ddl: "ALTER TABLE events ADD COLUMN max_team_size INT NOT NULL DEFAULT 4 AFTER team_enabled" },
     { table: "registrations", column: "status", ddl: "ALTER TABLE registrations ADD COLUMN status ENUM('confirmed','waitlisted') NOT NULL DEFAULT 'confirmed' AFTER event_id" },
@@ -408,6 +419,7 @@ async function ensureSchemaUpgrades() {
     { table: "registrations", column: "fee_amount", ddl: "ALTER TABLE registrations ADD COLUMN fee_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER checked_in_at" },
     { table: "registrations", column: "promo_code", ddl: "ALTER TABLE registrations ADD COLUMN promo_code VARCHAR(40) DEFAULT NULL AFTER fee_amount" },
     { table: "registrations", column: "discount_amount", ddl: "ALTER TABLE registrations ADD COLUMN discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER promo_code" },
+    { table: "registrations", column: "registration_source", ddl: "ALTER TABLE registrations ADD COLUMN registration_source VARCHAR(120) DEFAULT NULL AFTER discount_amount" },
     { table: "registrations", column: "payment_status", ddl: "ALTER TABLE registrations ADD COLUMN payment_status ENUM('not_required','pending','paid') NOT NULL DEFAULT 'not_required' AFTER discount_amount" },
     { table: "registrations", column: "payment_method", ddl: "ALTER TABLE registrations ADD COLUMN payment_method ENUM('cash','bank_transfer','upi','other') DEFAULT NULL AFTER payment_status" },
     { table: "registrations", column: "payment_reference", ddl: "ALTER TABLE registrations ADD COLUMN payment_reference VARCHAR(120) DEFAULT NULL AFTER payment_method" },
@@ -479,6 +491,7 @@ async function ensureSchemaUpgrades() {
       await ensureIndex(conn, dbName, "registrations", "uq_registrations_pass_code", ["pass_code"], true);
       await ensureIndex(conn, dbName, "registrations", "idx_registrations_event_status", ["event_id", "status", "reg_date", "reg_id"]);
       await ensureIndex(conn, dbName, "events", "idx_events_date", ["event_date", "event_id"]);
+      await ensureIndex(conn, dbName, "clubs", "uq_clubs_custom_domain", ["custom_domain"], true);
       await ensureIndex(conn, dbName, "promo_codes", "idx_promo_codes_event_active", ["event_id", "active"]);
       await ensureIndex(conn, dbName, "announcements", "idx_announcements_event_created", ["event_id", "created_at"]);
       await ensureIndex(conn, dbName, "reviews", "idx_reviews_event_created", ["event_id", "created_at"]);

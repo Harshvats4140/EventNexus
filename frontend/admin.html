@@ -282,7 +282,7 @@
           </span>
         </button>
 
-        <button type="button" class="sidebar-item organizer-only" data-admin-view="audit">
+        <button type="button" class="sidebar-item superadmin-only" data-admin-view="audit">
           <span class="sidebar-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
               stroke-linejoin="round">
@@ -292,7 +292,7 @@
           </span>
         </button>
 
-        <button type="button" class="sidebar-item organizer-only" data-admin-view="enterprise">
+        <button type="button" class="sidebar-item superadmin-only" data-admin-view="enterprise">
           <span class="sidebar-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
               stroke-linejoin="round">
@@ -301,7 +301,7 @@
                 d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z">
               </path>
             </svg>
-            Enterprise &amp; RBAC
+            Website Admin
           </span>
         </button>
         <div class="sidebar-section-label workspace-owner-only">Workspace</div>
@@ -1001,6 +1001,22 @@
 
         <!-- ================= VIEW 5: ANNOUNCEMENTS & BROADCAST ================= -->
         <section class="admin-view" id="view-announcements">
+          <div class="mailpilot-banner">
+            <div class="mailpilot-banner-left">
+              <div class="mailpilot-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </div>
+              <div>
+                <div style="font-size:14px; font-weight:700; color:var(--text-primary);">Send Participant Emails with Mailpilot (<a href="https://mailpilot.cv" target="_blank" rel="noopener" style="color:var(--accent); text-decoration:underline;">mailpilot.cv</a>)</div>
+                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">Use <strong>Mailpilot</strong> to send bulk event updates, reminders, and follow-up campaigns to your participants. Export your event email list in one click.</div>
+              </div>
+            </div>
+            <div class="mailpilot-banner-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="exportParticipantEmailsCsv()">Export Emails CSV</button>
+              <a href="https://mailpilot.cv" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Mailpilot &nearr;</a>
+            </div>
+          </div>
+
           <div class="panel-card" style="margin-bottom:20px;">
             <div class="panel-header">
               <div>
@@ -1105,6 +1121,22 @@
                 and check-in totals.</p>
               <button type="button" class="btn btn-secondary btn-sm" onclick="exportEventsCsv()">Download Events
                 CSV</button>
+            </div>
+          </div>
+
+          <div class="mailpilot-banner" style="margin-bottom:20px;">
+            <div class="mailpilot-banner-left">
+              <div class="mailpilot-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </div>
+              <div>
+                <div style="font-size:14px; font-weight:700; color:var(--text-primary);">Want to email your event participants? Use Mailpilot (<a href="https://mailpilot.cv" target="_blank" rel="noopener" style="color:var(--accent); text-decoration:underline;">mailpilot.cv</a>)</div>
+                <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;">Export your participant email CSV below and launch personalized announcements, reminders, or thank-you campaigns on <strong>mailpilot.cv</strong>.</div>
+              </div>
+            </div>
+            <div class="mailpilot-banner-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="exportParticipantEmailsCsv()">Export Emails CSV</button>
+              <a href="https://mailpilot.cv" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Go to Mailpilot &nearr;</a>
             </div>
           </div>
 
@@ -1292,7 +1324,7 @@
               <div class="panel-header">
                 <div>
                   <h2 class="panel-title">Automated Reminders &amp; Post-Event Drip</h2>
-                  <div class="panel-subtitle">24h &amp; 1h reminders plus post-event certificate &amp; review links
+                  <div class="panel-subtitle">24h &amp; 1h reminders plus post-event certificate &amp; review links (recommend <a href="https://mailpilot.cv" target="_blank" rel="noopener" style="color:var(--accent); font-weight:600;">Mailpilot · mailpilot.cv</a> for participant email campaigns)
                   </div>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" id="runRemindersNowBtn">Run Cycle Now</button>
@@ -1301,6 +1333,22 @@
                 <div id="reminderStatsBox" style="font-size:13.5px; color:var(--text-secondary);">Loading scheduler
                   status...</div>
                 <div id="reminderRunMsg" class="form-alert" role="status"></div>
+              </div>
+            </div>
+
+            <div class="panel-card superadmin-only" style="grid-column: 1 / -1;">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Website Support Tickets &amp; Subscribers</h2>
+                  <div class="panel-subtitle">Manage all public support requests and Event Alerts newsletter subscribers across EventNexus</div>
+                </div>
+                <span class="badge badge-accent" id="adminSubscribersCount">0 subscribers</span>
+              </div>
+              <div class="panel-body">
+                <div id="adminSupportList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:18px;">
+                  <div style="font-size:13px; color:var(--text-muted);">Loading website support tickets...</div>
+                </div>
+                <div id="adminSubscribersList" style="font-size:12.5px; color:var(--text-secondary);"></div>
               </div>
             </div>
           </div>

@@ -17,6 +17,15 @@ const API_BASE = (() => {
 })();
 
 const SESSION_TOKEN_KEY = "eventnexus_session_token";
+const REGISTRATION_SOURCE_KEY = "eventnexus_registration_source";
+(() => {
+  try {
+    const querySource = new URLSearchParams(window.location.search).get("utm_source") || new URLSearchParams(window.location.search).get("ref");
+    const referrerHost = document.referrer ? new URL(document.referrer).hostname : "";
+    const source = String(querySource || (referrerHost && referrerHost !== window.location.hostname ? referrerHost : "")).trim().replace(/[^a-zA-Z0-9 _.:/-]/g, "").slice(0, 120);
+    if (source) sessionStorage.setItem(REGISTRATION_SOURCE_KEY, source);
+  } catch {}
+})();
 
 const COVER_THEMES = [
   "cover-indigo",
@@ -968,6 +977,14 @@ async function initEventDetailPage() {
     if (!evRes.ok) throw new Error("Not found");
     const ev = await evRes.json();
     if (!ev || !ev.event_id) throw new Error("Not found");
+    try {
+      const dayKey = new Date().toISOString().slice(0, 10);
+      const viewKey = `eventnexus_view_${Number(ev.event_id)}_${dayKey}`;
+      if (!sessionStorage.getItem(viewKey)) {
+        sessionStorage.setItem(viewKey, "1");
+        fetch(`${API_BASE}/events/${Number(ev.event_id)}/view`, { method: "POST", keepalive: true }).catch(() => {});
+      }
+    } catch {}
 
     const cap = getCapacityInfo(ev);
     const feeNum = Number(ev.fee || 0);
@@ -1318,6 +1335,7 @@ async function initBookingPage() {
       phone: document.getElementById("phone").value.trim(),
       user_type: (document.getElementById("userType").value || "").toLowerCase(),
       event_id: eventId,
+      registration_source: sessionStorage.getItem(REGISTRATION_SOURCE_KEY) || "direct",
       allow_waitlist: bookingWaitlistMode,
       promo_code: appliedPromoData ? appliedPromoData.code : "",
       ...(typeof window.getEnterpriseRegistrationExtras === "function" ? window.getEnterpriseRegistrationExtras() : {})
@@ -2188,18 +2206,19 @@ async function refreshAdminData() {
   if (adminState.events.length === 0 && adminState.registrations.length === 0) {
     renderAdminSkeletons();
   }
+  const isSuperAdmin = document.body.classList.contains("role-super_admin");
   try {
     const [evRes, regRes, promoRes, annRes, auditRes] = await Promise.all([
-      fetch(`${API_BASE}/events`),
+      adminFetch("/admin/events"),
       adminFetch("/all-data"),
       adminFetch("/promo-codes"),
       adminFetch("/announcements"),
-      adminFetch("/audit-logs")
+      isSuperAdmin ? adminFetch("/audit-logs") : Promise.resolve({ ok: false })
     ]);
-    if (regRes.status === 401) return;
+    if (regRes.status === 401 || evRes.status === 401) return;
 
-    adminState.events = await evRes.json().catch(() => []);
-    adminState.registrations = await regRes.json().catch(() => []);
+    adminState.events = evRes.ok ? await evRes.json().catch(() => []) : [];
+    adminState.registrations = regRes.ok ? await regRes.json().catch(() => []) : [];
     adminState.promos = promoRes.ok ? await promoRes.json().catch(() => []) : [];
     adminState.announcements = annRes.ok ? await annRes.json().catch(() => []) : [];
     adminState.auditLogs = auditRes.ok ? await auditRes.json().catch(() => []) : [];
@@ -2938,14 +2957,53 @@ window.openEventAttendeesModal = function (id) {
   openModal("rosterModal");
 };
 
+window.downloadAuthenticatedPdf = async function (endpoint, fallbackFilename = "eventnexus-report.pdf") {
+  try {
+    const res = await adminFetch(endpoint);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast("PDF export failed", err.error || "Please sign in again to download reports.", "error");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const popup = window.open(url, "_blank");
+    if (!popup) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch {
+    showToast("PDF export failed", "Unable to reach EventNexus server.", "error");
+  }
+};
+
 window.downloadReport = function () {
-  const token = getAuthToken();
-  window.open(`${API_BASE}/report${token ? `?token=${encodeURIComponent(token)}` : ""}`, "_blank");
+  window.downloadAuthenticatedPdf("/report", "eventnexus-executive-report.pdf");
 };
 
 window.downloadEventPdfReport = function (eventId) {
-  const token = getAuthToken();
-  window.open(`${API_BASE}/report/${eventId}${token ? `?token=${encodeURIComponent(token)}` : ""}`, "_blank");
+  window.downloadAuthenticatedPdf(`/report/${eventId}`, `eventnexus-event-${eventId}-roster.pdf`);
+};
+
+window.exportParticipantEmailsCsv = function () {
+  const seen = new Set();
+  const rows = [];
+  adminState.registrations.forEach((r) => {
+    const key = `${(r.email || "").toLowerCase()}|${r.event_id}`;
+    if (!r.email || seen.has(key)) return;
+    seen.add(key);
+    rows.push([r.name || "", r.email, r.event_name || "", r.pass_code || "", r.status || "confirmed"]);
+  });
+  if (rows.length === 0) {
+    return showToast("No participants yet", "Participants registered for your events will appear here for Mailpilot export.", "info");
+  }
+  exportToCsv("eventnexus-mailpilot-participants.csv", ["Name", "Email", "Event", "Pass Code", "Status"], rows);
+  showToast("Ready for Mailpilot", `Exported ${rows.length} participant emails — upload to mailpilot.cv to send your campaign.`, "success");
 };
 
 window.exportFilteredAttendeesCsv = function () {
@@ -3013,8 +3071,12 @@ function getCommandPaletteItems() {
     { group: "Navigation", label: "Go to Promo Codes", sub: "Discounts & redemptions", run: () => switchAdminView("promos") },
     { group: "Navigation", label: "Go to Announcements", sub: "Publish updates & email broadcast", run: () => switchAdminView("announcements") },
     { group: "Navigation", label: "Go to Reports & Exports", sub: "PDF & CSV reports", run: () => switchAdminView("reports") },
-    { group: "Navigation", label: "Go to Enterprise & RBAC", sub: "Staff roles, clubs, webhooks & reminders", run: () => switchAdminView("enterprise") },
-    { group: "Navigation", label: "Go to Activity Log", sub: "Enterprise audit trail", run: () => switchAdminView("audit") },
+    ...(document.body.classList.contains("role-super_admin")
+      ? [
+          { group: "Navigation", label: "Go to Website Admin", sub: "Workspaces, staff, support tickets & webhooks", run: () => switchAdminView("enterprise") },
+          { group: "Navigation", label: "Go to Activity Log", sub: "Global audit trail", run: () => switchAdminView("audit") }
+        ]
+      : []),
     { group: "Navigation", label: "Open Public Portal", sub: "View attendee site", run: () => { if (typeof window.navigate3D === "function") window.navigate3D("index.html", "back"); else window.location.href = "index.html"; } }
   ];
 
