@@ -147,6 +147,9 @@ async function ensureSchemaUpgrades() {
       event_type ENUM('limited','unlimited') NOT NULL,
       max_slots INT DEFAULT NULL,
       fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+      certificate_released TINYINT(1) NOT NULL DEFAULT 0,
+      certificate_config_json TEXT DEFAULT NULL,
+      certificate_released_at TIMESTAMP NULL DEFAULT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_events_date (event_date, event_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -418,6 +421,9 @@ async function ensureSchemaUpgrades() {
     { table: "events", column: "category", ddl: "ALTER TABLE events ADD COLUMN category VARCHAR(60) NOT NULL DEFAULT 'General' AFTER location" },
     { table: "events", column: "cover_url", ddl: "ALTER TABLE events ADD COLUMN cover_url VARCHAR(500) DEFAULT NULL AFTER category" },
     { table: "events", column: "fee", ddl: "ALTER TABLE events ADD COLUMN fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER max_slots" },
+    { table: "events", column: "certificate_released", ddl: "ALTER TABLE events ADD COLUMN certificate_released TINYINT(1) NOT NULL DEFAULT 0 AFTER fee" },
+    { table: "events", column: "certificate_config_json", ddl: "ALTER TABLE events ADD COLUMN certificate_config_json TEXT DEFAULT NULL AFTER certificate_released" },
+    { table: "events", column: "certificate_released_at", ddl: "ALTER TABLE events ADD COLUMN certificate_released_at TIMESTAMP NULL DEFAULT NULL AFTER certificate_config_json" },
     { table: "events", column: "club_id", ddl: "ALTER TABLE events ADD COLUMN club_id INT DEFAULT NULL AFTER fee" },
     { table: "events", column: "created_by_staff_id", ddl: "ALTER TABLE events ADD COLUMN created_by_staff_id INT DEFAULT NULL AFTER club_id" },
     { table: "events", column: "team_enabled", ddl: "ALTER TABLE events ADD COLUMN team_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER club_id" },
@@ -494,6 +500,28 @@ async function ensureSchemaUpgrades() {
       );
       if (passColumn[0]?.IS_NULLABLE === "YES") {
         await conn.query("ALTER TABLE registrations MODIFY pass_code VARCHAR(32) NOT NULL");
+      }
+
+      const [payStatusCol] = await conn.query(
+        `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registrations' AND COLUMN_NAME = 'payment_status'`,
+        [dbName]
+      );
+      if (payStatusCol[0] && !String(payStatusCol[0].COLUMN_TYPE || "").includes("pending_verification")) {
+        await conn.query(
+          "ALTER TABLE registrations MODIFY payment_status ENUM('not_required','pending','pending_verification','paid','rejected') NOT NULL DEFAULT 'not_required'"
+        );
+        console.log("[db] Schema upgraded: expanded registrations.payment_status enum for UPI verification");
+      }
+
+      const [certCfgCol] = await conn.query(
+        `SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'events' AND COLUMN_NAME = 'certificate_config_json'`,
+        [dbName]
+      );
+      if (certCfgCol[0] && String(certCfgCol[0].DATA_TYPE || "").toLowerCase() === "text") {
+        await conn.query("ALTER TABLE events MODIFY certificate_config_json MEDIUMTEXT DEFAULT NULL");
+        console.log("[db] Schema upgraded: expanded events.certificate_config_json to MEDIUMTEXT");
       }
 
       await ensureIndex(conn, dbName, "users", "uq_users_email", ["email"], true);

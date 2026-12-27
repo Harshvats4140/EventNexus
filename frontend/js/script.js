@@ -38,6 +38,99 @@ document.addEventListener("click", (e) => {
 
 const SESSION_TOKEN_KEY = "eventnexus_session_token";
 const REGISTRATION_SOURCE_KEY = "eventnexus_registration_source";
+const UPI_PAYMENT_ID = "harshvats4140@oksbi";
+
+function buildUpiPayUri(amount, eventName = "EventNexus", upiId = UPI_PAYMENT_ID) {
+  const amt = Math.max(0, Number(amount || 0)).toFixed(2);
+  const note = String(eventName || "Event Registration").replace(/[^a-zA-Z0-9 .-]/g, "").slice(0, 40);
+  return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent("EventNexus Ascent Circle")}&am=${amt}&cu=INR&tn=${encodeURIComponent(note)}`;
+}
+
+window.copyUpiAddress = async function (upiId = UPI_PAYMENT_ID) {
+  try {
+    await navigator.clipboard.writeText(upiId);
+    showToast("UPI ID copied", `Pay via UPI to ${upiId} and enter your Transaction ID to verify.`, "success");
+  } catch {
+    showToast("UPI ID", upiId, "info");
+  }
+};
+
+function renderUpiReminderBanner({ passCode, feeAmount, paymentStatus, paymentRef, eventName, upiId = UPI_PAYMENT_ID, inputId, msgId }) {
+  const fee = Number(feeAmount || 0);
+  if (fee <= 0 || paymentStatus === "not_required") return "";
+  if (paymentStatus === "paid") {
+    return `<div class="upi-verified-pill">${ICONS.checkCircle} <span><strong>Payment Verified</strong> (${formatFee(fee)}${paymentRef ? ` • Ref: <span class="mono">${escapeHtml(paymentRef)}</span>` : ""}) — Approved by organizer.</span></div>`;
+  }
+  const isRejected = paymentStatus === "rejected";
+  const isPendingReview = paymentStatus === "pending_verification";
+  const qrSvg = window.EventNexusQR ? window.EventNexusQR.renderQRSvg(buildUpiPayUri(fee, eventName, upiId), 84) : "";
+  const heading = isPendingReview
+    ? "Payment Awaiting Organizer Approval"
+    : isRejected
+    ? "Payment Verification Rejected — Action Required"
+    : "Reminder: Payment Not Verified Yet";
+  const subtext = isPendingReview
+    ? `We received your UPI Transaction ID (<strong class="mono">${escapeHtml(paymentRef || "Submitted")}</strong>). Your payment will be verified once approved from the Organizer Panel. Need to update the Transaction ID? Submit the corrected UTR below.`
+    : isRejected
+    ? `Your previous Transaction ID (<strong class="mono">${escapeHtml(paymentRef || "—")}</strong>) could not be verified. Please pay <strong>${formatFee(fee)}</strong> on UPI ID <strong class="mono">${escapeHtml(upiId)}</strong> and submit the correct Transaction ID / UTR below.`
+    : `Please pay <strong>${formatFee(fee)}</strong> to UPI ID <strong class="mono">${escapeHtml(upiId)}</strong> and submit your UPI Transaction ID / UTR below. Your seat is verified only after organizer approval.`;
+
+  return `
+    <div class="upi-reminder-card ${isRejected ? "rejected" : isPendingReview ? "review" : "pending"}">
+      <div class="upi-reminder-main">
+        <div class="upi-reminder-title">${ICONS.alertCircle} <strong>${heading}</strong></div>
+        <p>${subtext}</p>
+        <div class="upi-reminder-actions">
+          <code class="mono">${escapeHtml(upiId)}</code>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyUpiAddress('${escapeHtml(upiId)}')">Copy UPI ID</button>
+        </div>
+        <div class="upi-submit-row">
+          <input type="text" id="${escapeHtml(inputId)}" class="input-control mono" maxlength="64" value="${escapeHtml(paymentRef || "")}" placeholder="Enter UPI Transaction ID / UTR (e.g. 436218904512)">
+          <button type="button" class="btn btn-primary btn-sm" onclick="submitParticipantUpiTxn('${escapeHtml(passCode)}', '${escapeHtml(inputId)}', '${escapeHtml(msgId)}', this)">${isPendingReview ? "Update UTR" : "Submit Transaction ID"}</button>
+        </div>
+        <div id="${escapeHtml(msgId)}" class="form-alert" role="status" aria-live="polite" style="margin-top:8px;"></div>
+      </div>
+      ${qrSvg ? `<div class="upi-qr-box compact">${qrSvg}<span>Scan &amp; pay ${formatFee(fee)}</span></div>` : ""}
+    </div>
+  `;
+}
+
+window.submitParticipantUpiTxn = async function (passCode, inputId, msgId, btnEl) {
+  const input = document.getElementById(inputId);
+  const txn = (input?.value || "").trim();
+  if (txn.length < 6) {
+    setInlineMessage(msgId, "Enter a valid UPI Transaction ID / UTR (at least 6 characters).", "error");
+    return;
+  }
+  const orig = btnEl?.textContent || "Submit";
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Submitting..."; }
+  try {
+    const res = await fetch(`${API_BASE}/my-passes/submit-payment`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pass_code: passCode, transaction_id: txn })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Could not submit Transaction ID.");
+    }
+    setInlineMessage(msgId, data.message || "Transaction ID submitted for organizer approval.", "success");
+    showToast("Transaction ID submitted", "Your payment is now awaiting approval from the organizer.", "success");
+    // Refresh live pass banner if on booking pass or pass lookup
+    if (lastDigitalPass && lastDigitalPass.result?.pass_code === passCode) {
+      lastDigitalPass.result.payment_status = data.payment_status || "pending_verification";
+      lastDigitalPass.result.payment_reference = data.payment_reference || txn;
+      renderDigitalPass(lastDigitalPass.payload, lastDigitalPass.result);
+    } else if (document.getElementById("passLookupInput")?.value) {
+      document.getElementById("passLookupForm")?.dispatchEvent(new Event("submit"));
+    }
+  } catch (err) {
+    setInlineMessage(msgId, err.message || "Could not submit Transaction ID.", "error");
+    showToast("Submission failed", err.message || "Please try again.", "error");
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = orig; }
+  }
+};
 try {
   sessionStorage.removeItem(SESSION_TOKEN_KEY);
   localStorage.removeItem(SESSION_TOKEN_KEY);
@@ -881,11 +974,28 @@ function initPassLookupModal() {
                     ? `<span class="badge badge-success">Checked In</span>`
                     : `<span class="badge badge-accent">Confirmed</span>`;
                 const feeAmount = Number(p.fee_amount || 0);
+                const upiId = data.upi_id || UPI_PAYMENT_ID;
                 const paymentLabel = feeAmount <= 0 || p.payment_status === "not_required"
                   ? "No payment required"
                   : p.payment_status === "paid"
-                    ? `Paid - ${formatFee(feeAmount)}`
-                    : `Payment due - ${formatFee(feeAmount)}`;
+                    ? `Verified & Paid - ${formatFee(feeAmount)}`
+                    : p.payment_status === "pending_verification"
+                      ? `Awaiting Organizer Approval (${p.payment_reference || "UTR submitted"})`
+                      : p.payment_status === "rejected"
+                        ? `Payment Rejected - Resubmit UTR (${formatFee(feeAmount)})`
+                        : `Payment Unverified - Pay ${formatFee(feeAmount)} to ${upiId}`;
+                const upiBannerHtml = p.status !== "waitlisted"
+                  ? renderUpiReminderBanner({
+                      passCode: p.pass_code,
+                      feeAmount,
+                      paymentStatus: p.payment_status,
+                      paymentRef: p.payment_reference,
+                      eventName: p.event_name,
+                      upiId,
+                      inputId: `lookupUpiInput_${idx}`,
+                      msgId: `lookupUpiMsg_${idx}`
+                    })
+                  : "";
                 const eventDescription = String(p.description || "").trim() || "The organizer has not added event details yet.";
                 const venue = String(p.location || "").trim();
                 const isOnlineVenue = /\b(online|virtual|zoom|google meet|microsoft teams)\b/i.test(venue);
@@ -917,6 +1027,7 @@ function initPassLookupModal() {
                         </div>
                         <p class="pass-event-description">${escapeHtml(eventDescription)}</p>
                       </details>
+                      ${upiBannerHtml}
                       ${p.status !== "waitlisted" && Number(p.certificate_released) !== 1 ? `<div class="pass-certificate-status" style="margin:-4px 0 10px;">The organizer has not released certificates yet. Check back later.</div>` : ""}
                       <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         ${
@@ -1427,12 +1538,16 @@ async function initBookingPage() {
           document.getElementById("summaryDiscountRow").style.display = "flex";
           document.getElementById("summaryDiscountVal").textContent = `-INR ${Number(data.discount_amount).toFixed(2)}`;
           document.getElementById("summaryTotalFee").textContent = formatFee(data.final_fee);
+          updateUpiCheckoutBox(data.final_fee, bookingEvent?.event_name);
           showToast("Promo applied", `Saved INR ${Number(data.discount_amount).toFixed(2)} with ${data.code}.`, "success");
         } else {
           appliedPromoData = null;
           statusEl.innerHTML = `<div style="font-size:12.5px; color:var(--danger); margin-top:6px;">${escapeHtml(data.error || "Invalid promo code.")}</div>`;
           document.getElementById("summaryDiscountRow").style.display = "none";
-          if (bookingEvent) document.getElementById("summaryTotalFee").textContent = formatFee(bookingEvent.fee);
+          if (bookingEvent) {
+            document.getElementById("summaryTotalFee").textContent = formatFee(bookingEvent.fee);
+            updateUpiCheckoutBox(bookingEvent.fee, bookingEvent.event_name);
+          }
         }
       } catch {
         showToast("Error", "Could not validate promo code.", "error");
@@ -1458,6 +1573,7 @@ async function initBookingPage() {
       registration_source: sessionStorage.getItem(REGISTRATION_SOURCE_KEY) || "direct",
       allow_waitlist: bookingWaitlistMode,
       promo_code: appliedPromoData ? appliedPromoData.code : "",
+      payment_reference: (document.getElementById("upiTxnInput")?.value || "").trim(),
       ...(typeof window.getEnterpriseRegistrationExtras === "function" ? window.getEnterpriseRegistrationExtras() : {})
     };
 
@@ -1543,6 +1659,8 @@ function populateBookingSummary(ev) {
 
   const promoGroup = document.getElementById("promoCodeGroup");
   if (promoGroup) promoGroup.style.display = feeNum > 0 ? "flex" : "none";
+  updateUpiCheckoutBox(feeNum, ev.event_name);
+  document.getElementById("copyUpiIdBtn")?.addEventListener("click", () => window.copyUpiAddress(UPI_PAYMENT_ID));
 
   if (!isUpcomingEvent(ev.event_date)) {
     if (pill) pill.textContent = "Event Ended";
@@ -1559,6 +1677,25 @@ function populateBookingSummary(ev) {
   } else if (cap.isFull) {
     if (pill) pill.textContent = "Waitlist Open";
     enableWaitlistMode();
+  }
+}
+
+function updateUpiCheckoutBox(amount, eventName) {
+  const box = document.getElementById("upiCheckoutBox");
+  if (!box) return;
+  const num = Number(amount || 0);
+  if (num <= 0 || bookingWaitlistMode) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  const amtEl = document.getElementById("upiCheckoutAmount");
+  if (amtEl) amtEl.textContent = formatFee(num);
+  const idEl = document.getElementById("upiIdDisplay");
+  if (idEl) idEl.textContent = UPI_PAYMENT_ID;
+  const qrEl = document.getElementById("upiCheckoutQr");
+  if (qrEl && window.EventNexusQR) {
+    qrEl.innerHTML = window.EventNexusQR.renderQRSvg(buildUpiPayUri(num, eventName, UPI_PAYMENT_ID), 108);
   }
 }
 
@@ -1606,11 +1743,36 @@ function renderDigitalPass(payload, result) {
   document.getElementById("passAttendeeRole").textContent = payload.user_type === "professional" ? "Professional" : "Student";
 
   const feeVal = Number(result.fee_amount || 0);
+  const payStatus = result.payment_status || (feeVal > 0 ? "pending" : "not_required");
   document.getElementById("passFeeInfo").textContent = feeVal > 0
-    ? result.payment_status === "paid"
-      ? `${formatFee(feeVal)} • Paid Online${result.payment_reference ? ` (${result.payment_reference})` : ""}`
-      : `${formatFee(feeVal)}${result.promo_code ? ` (${result.promo_code})` : ""} • Pay at Desk`
+    ? payStatus === "paid"
+      ? `${formatFee(feeVal)} • Verified & Paid${result.payment_reference ? ` (${result.payment_reference})` : ""}`
+      : payStatus === "pending_verification"
+      ? `${formatFee(feeVal)} • Awaiting Organizer Approval (${result.payment_reference || "UTR Submitted"})`
+      : payStatus === "rejected"
+      ? `${formatFee(feeVal)} • Payment Rejected — Resubmit UTR`
+      : `${formatFee(feeVal)}${result.promo_code ? ` (${result.promo_code})` : ""} • Unverified (Pay via UPI)`
     : "Free Pass";
+
+  const upiRemBox = document.getElementById("passUpiReminderBox");
+  if (upiRemBox) {
+    if (!isWaitlist && feeVal > 0) {
+      upiRemBox.innerHTML = renderUpiReminderBanner({
+        passCode,
+        feeAmount: feeVal,
+        paymentStatus: payStatus,
+        paymentRef: result.payment_reference || "",
+        eventName: bookingEvent ? bookingEvent.event_name : `Event #${payload.event_id}`,
+        upiId: result.upi_id || UPI_PAYMENT_ID,
+        inputId: "passUpiTxnInput",
+        msgId: "passUpiTxnMsg"
+      });
+      upiRemBox.style.display = "block";
+    } else {
+      upiRemBox.innerHTML = "";
+      upiRemBox.style.display = "none";
+    }
+  }
 
   const qrBox = document.getElementById("passQrContainer");
   if (qrBox && window.EventNexusQR) qrBox.innerHTML = window.EventNexusQR.renderQRSvg(passCode, 118);
@@ -2056,8 +2218,56 @@ window.openPaymentModal = function (regId) {
   const reg = adminState.registrations.find((r) => Number(r.reg_id) === Number(regId));
   if (!reg) return;
   adminState.payingRegId = reg.reg_id;
-  document.getElementById("paymentAmountLabel").textContent = `Recording ${formatFee(reg.fee_amount)} for ${reg.name} (${reg.event_name}).`;
+  document.getElementById("paymentAmountLabel").textContent = `Approving ${formatFee(reg.fee_amount)} for ${reg.name} (${reg.event_name}).`;
+  const methodEl = document.getElementById("paymentMethodInput");
+  if (methodEl) methodEl.value = reg.payment_method || "upi";
+  const refEl = document.getElementById("paymentRefInput");
+  if (refEl) refEl.value = reg.payment_reference || "";
   openModal("paymentModal");
+};
+
+window.approveAttendeePayment = async function (regId) {
+  const reg = adminState.registrations.find((r) => Number(r.reg_id) === Number(regId));
+  if (!reg) return;
+  if (!window.confirm(`Approve UPI payment of ${formatFee(reg.fee_amount)} for ${reg.name}${reg.payment_reference ? ` (UTR: ${reg.payment_reference})` : ""}?`)) return;
+  try {
+    const res = await adminFetch(`/registrations/${regId}/payment`, {
+      method: "PUT",
+      body: JSON.stringify({
+        payment_status: "paid",
+        payment_method: reg.payment_method || "upi",
+        payment_reference: reg.payment_reference || ""
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Could not approve payment.");
+    showToast("Payment approved", `${reg.name}'s payment is now verified.`, "success");
+    await refreshAdminData();
+  } catch (err) {
+    showToast("Approval failed", err.message || "Could not approve payment.", "error");
+  }
+};
+
+window.rejectAttendeePayment = async function (regId) {
+  const reg = adminState.registrations.find((r) => Number(r.reg_id) === Number(regId));
+  if (!reg) return;
+  if (!window.confirm(`Reject submitted Transaction ID (${reg.payment_reference || "none"}) for ${reg.name}? They will see a reminder to resubmit.`)) return;
+  try {
+    const res = await adminFetch(`/registrations/${regId}/payment`, {
+      method: "PUT",
+      body: JSON.stringify({
+        payment_status: "rejected",
+        payment_method: reg.payment_method || "upi",
+        payment_reference: reg.payment_reference || ""
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Could not reject payment.");
+    showToast("Payment rejected", `${reg.name} will be reminded to submit a valid Transaction ID.`, "info");
+    await refreshAdminData();
+  } catch (err) {
+    showToast("Update failed", err.message || "Could not reject payment.", "error");
+  }
 };
 
 function initPromoForm() {
@@ -2806,10 +3016,14 @@ function renderAttendeesTable() {
         fee <= 0
           ? `<span class="badge badge-neutral">Free</span>`
           : r.payment_status === "paid"
-          ? `<span class="badge badge-success">Paid</span><div class="cell-secondary">${escapeHtml((r.payment_method || "").replaceAll("_", " "))}</div>`
+          ? `<span class="badge badge-success">Verified ✓</span><div class="cell-secondary">${escapeHtml((r.payment_method || "upi").replaceAll("_", " "))}${r.payment_reference ? ` • <span class="mono">${escapeHtml(r.payment_reference)}</span>` : ""}</div>`
           : isWait
           ? `<span class="badge badge-neutral">After promotion</span>`
-          : `<span class="badge badge-warning">${formatFee(fee)} due</span><div style="margin-top:5px;"><button type="button" class="btn btn-secondary btn-sm" onclick="openPaymentModal(${r.reg_id})">Record</button></div>`;
+          : r.payment_status === "pending_verification"
+          ? `<span class="badge badge-accent">Verify UPI (${formatFee(fee)})</span><div class="cell-secondary mono" style="margin-top:2px;">UTR: ${escapeHtml(r.payment_reference || "—")}</div><div style="margin-top:6px; display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" style="padding:3px 9px; font-size:11.5px;" onclick="approveAttendeePayment(${r.reg_id})">Approve</button><button type="button" class="btn btn-danger-soft btn-sm" style="padding:3px 9px; font-size:11.5px;" onclick="rejectAttendeePayment(${r.reg_id})">Reject</button></div>`
+          : r.payment_status === "rejected"
+          ? `<span class="badge badge-danger">Rejected (${formatFee(fee)})</span><div class="cell-secondary mono">${escapeHtml(r.payment_reference || "Awaiting new UTR")}</div><div style="margin-top:5px;"><button type="button" class="btn btn-secondary btn-sm" onclick="openPaymentModal(${r.reg_id})">Approve</button></div>`
+          : `<span class="badge badge-warning">Unverified (${formatFee(fee)})</span><div class="cell-secondary">No UTR submitted yet</div><div style="margin-top:5px;"><button type="button" class="btn btn-secondary btn-sm" onclick="openPaymentModal(${r.reg_id})">Verify / Record</button></div>`;
 
       return `
         <tr>
@@ -2974,37 +3188,160 @@ function syncCertificateEventSelect() {
 }
 
 function setCertificateTemplateSelection(templateName, updateColor = false) {
-  const clean = ["classic", "modern", "executive", "gold"].includes(String(templateName || "").toLowerCase())
-    ? String(templateName).toLowerCase()
-    : "classic";
+  const allowed = [
+    "canva_aurora", "canva_royal_seal", "canva_obsidian", "canva_tech_grid",
+    "canva_emerald_waves", "canva_coral_studio", "classic", "modern", "executive", "gold"
+  ];
+  const raw = String(templateName || "").toLowerCase();
+  const clean = allowed.includes(raw) ? raw : "canva_aurora";
   const hidden = document.getElementById("certificateTemplateInput");
   if (hidden) hidden.value = clean;
   document.querySelectorAll("[data-cert-template]").forEach((btn) => {
     const isMatch = btn.dataset.certTemplate === clean;
     btn.classList.toggle("active", isMatch);
     btn.setAttribute("aria-pressed", String(isMatch));
-    if (isMatch && updateColor && btn.dataset.defaultAccent) {
-      const colorInput = document.getElementById("certificateAccentColorInput");
-      if (colorInput) colorInput.value = btn.dataset.defaultAccent;
+    if (isMatch && updateColor) {
+      if (btn.dataset.defaultAccent) {
+        const c1 = document.getElementById("certificateAccentColorInput");
+        if (c1) c1.value = btn.dataset.defaultAccent;
+      }
+      if (btn.dataset.defaultSecondary) {
+        const c2 = document.getElementById("certificateSecondaryColorInput");
+        if (c2) c2.value = btn.dataset.defaultSecondary;
+      }
     }
   });
   updateCertificateLivePreview();
+}
+
+function normalizeImageFileToPngDataUrl(file, maxW = 360, maxH = 140) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+      return reject(new Error("Please upload a PNG, JPEG, or WebP image."));
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      return reject(new Error("Image must be 2 MB or smaller."));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const ratio = Math.min(1, maxW / img.width, maxH / img.height);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/png"));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function updateCertificateLivePreview() {
   const preview = document.getElementById("certificateLivePreview");
   if (!preview) return;
   const cfg = readCertificateSettingsForm();
-  preview.className = `cert-live-preview tpl-${cfg.template || "classic"}`;
+  const isLeft = cfg.template === "modern" || cfg.template === "canva_coral_studio";
+  preview.className = `cert-live-preview tpl-${cfg.template || "canva_aurora"} font-${cfg.fontStyle || "sans"}`;
   preview.style.setProperty("--cert-accent", /^#[0-9a-f]{6}$/i.test(cfg.accentColor) ? cfg.accentColor : "#4f46e5");
+  preview.style.setProperty("--cert-secondary", /^#[0-9a-f]{6}$/i.test(cfg.secondaryColor) ? cfg.secondaryColor : "#f59e0b");
 
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setText("certPvOrgName", (cfg.orgName || "EVENTNEXUS · POWERED BY ASCENT CIRCLE").toUpperCase());
   const titleStr = (cfg.title || "Certificate of Participation").trim();
-  setText("certPvTitle", cfg.template === "modern" ? titleStr : titleStr.toUpperCase());
+  setText("certPvTitle", isLeft ? titleStr : titleStr.toUpperCase());
+
+  const subEl = document.getElementById("certPvSubtitle");
+  if (subEl) {
+    subEl.textContent = cfg.subtitle || "";
+    subEl.hidden = !cfg.subtitle;
+  }
   setText("certPvIntro", (cfg.intro || "This certificate is proudly presented to").trim());
   setText("certPvRecognition", (cfg.recognition || "for actively participating in").trim());
   setText("certPvSigner", (cfg.signatoryName || "Event Organizing Committee").trim());
   setText("certPvSignerTitle", (cfg.signatoryTitle || "EventNexus - Powered by Ascent Circle").trim());
+
+  const logoEl = document.getElementById("certPvLogo");
+  if (logoEl) {
+    if (cfg.logoDataUrl) {
+      logoEl.src = cfg.logoDataUrl;
+      logoEl.className = `cert-pv-logo pos-${cfg.logoPosition || "center"}`;
+      logoEl.hidden = false;
+    } else {
+      logoEl.hidden = true;
+    }
+  }
+  const logoThumbWrap = document.getElementById("certificateLogoThumbWrap");
+  const logoThumb = document.getElementById("certificateLogoThumb");
+  const logoRemoveBtn = document.getElementById("certificateLogoRemoveBtn");
+  if (logoThumbWrap && logoThumb) {
+    logoThumbWrap.hidden = !cfg.logoDataUrl;
+    if (cfg.logoDataUrl) logoThumb.src = cfg.logoDataUrl;
+  }
+  if (logoRemoveBtn) logoRemoveBtn.hidden = !cfg.logoDataUrl;
+
+  const sigImg = document.getElementById("certPvSigImg");
+  const sigScript = document.getElementById("certPvSigScript");
+  const sigRemoveBtn = document.getElementById("certificateSigRemoveBtn");
+  if (sigRemoveBtn) sigRemoveBtn.hidden = !cfg.signatureDataUrl;
+  if (sigImg && sigScript) {
+    if (cfg.signatureStyle === "drawn" && cfg.signatureDataUrl) {
+      sigImg.src = cfg.signatureDataUrl;
+      sigImg.hidden = false;
+      sigScript.hidden = true;
+    } else if (cfg.signatureStyle === "script") {
+      sigImg.hidden = true;
+      sigScript.textContent = cfg.signatoryName || "Event Organizing Committee";
+      sigScript.hidden = false;
+    } else {
+      sigImg.hidden = true;
+      sigScript.hidden = true;
+    }
+  }
+
+  const sig2Wrap = document.getElementById("certPvSig2Wrap");
+  if (sig2Wrap) {
+    const has2 = Boolean(cfg.signatory2Name);
+    sig2Wrap.hidden = !has2;
+    if (has2) {
+      setText("certPvSigner2", cfg.signatory2Name);
+      setText("certPvSigner2Title", cfg.signatory2Title || "");
+      const s2Script = document.getElementById("certPvSig2Script");
+      if (s2Script) {
+        s2Script.textContent = cfg.signatory2Name;
+        s2Script.hidden = cfg.signatureStyle === "none";
+      }
+    }
+  }
+
+  const sealEl = document.getElementById("certPvSeal");
+  if (sealEl) sealEl.hidden = !cfg.showSeal;
+  setText("certPvSealText", (cfg.sealText || "OFFICIAL SEAL").toUpperCase());
+
+  const ornEl = document.getElementById("certPvOrnaments");
+  if (ornEl) ornEl.hidden = !cfg.showOrnaments;
+
+  const pillEl = document.getElementById("certPvPill");
+  if (pillEl) {
+    pillEl.hidden = !cfg.showRibbon;
+    pillEl.textContent = (cfg.ribbonText || "VERIFIED ATTENDANCE").toUpperCase();
+  }
+
+  const qrEl = document.getElementById("certPvQr");
+  if (qrEl) {
+    qrEl.hidden = !cfg.showQr;
+    if (cfg.showQr && window.EventNexusQR && !qrEl.dataset.rendered) {
+      qrEl.innerHTML = window.EventNexusQR.renderQRSvg("EVR-SAMPLE2026PREVIEW", 46);
+      qrEl.dataset.rendered = "1";
+    }
+  }
 
   const selectedId = Number(document.getElementById("certificateEventSelect")?.value || 0);
   const ev = adminState.events.find((e) => Number(e.event_id) === selectedId);
@@ -3038,14 +3375,32 @@ async function loadCertificateSettings(eventId) {
     const response = await adminFetch(`/events/${id}/certificate-settings`);
     const data = await response.json();
     if (!response.ok || Number(select.value) !== id) throw new Error(data.error || "Could not load certificate details.");
-    const settings = data.settings || {};
-    setCertificateTemplateSelection(settings.template || "classic", false);
-    document.getElementById("certificateTitleInput").value = settings.title || "Certificate of Participation";
-    document.getElementById("certificateIntroInput").value = settings.intro || "This certificate is proudly presented to";
-    document.getElementById("certificateRecognitionInput").value = settings.recognition || "for actively participating in";
-    document.getElementById("certificateSignerInput").value = settings.signatoryName || "Event Organizing Committee";
-    document.getElementById("certificateSignerTitleInput").value = settings.signatoryTitle || "EventNexus - Powered by Ascent Circle";
-    document.getElementById("certificateAccentColorInput").value = /^#[0-9a-f]{6}$/i.test(settings.accentColor || "") ? settings.accentColor : "#4f46e5";
+    const s = data.settings || {};
+    setCertificateTemplateSelection(s.template || "canva_aurora", false);
+    const setVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val; };
+    const setChk = (elId, val) => { const el = document.getElementById(elId); if (el) el.checked = Boolean(val); };
+    setVal("certificateOrgNameInput", s.orgName || "EventNexus · Powered by Ascent Circle");
+    setVal("certificateTitleInput", s.title || "Certificate of Participation");
+    setVal("certificateSubtitleInput", s.subtitle || "");
+    setVal("certificateIntroInput", s.intro || "This certificate is proudly presented to");
+    setVal("certificateRecognitionInput", s.recognition || "for actively participating in");
+    setVal("certificateRibbonTextInput", s.ribbonText || "VERIFIED ATTENDANCE");
+    setVal("certificateSignerInput", s.signatoryName || "Event Organizing Committee");
+    setVal("certificateSignerTitleInput", s.signatoryTitle || "EventNexus - Powered by Ascent Circle");
+    setVal("certificateSigner2Input", s.signatory2Name || "");
+    setVal("certificateSigner2TitleInput", s.signatory2Title || "");
+    setVal("certificateAccentColorInput", /^#[0-9a-f]{6}$/i.test(s.accentColor || "") ? s.accentColor : "#4f46e5");
+    setVal("certificateSecondaryColorInput", /^#[0-9a-f]{6}$/i.test(s.secondaryColor || "") ? s.secondaryColor : "#f59e0b");
+    setVal("certificateFontStyleInput", s.fontStyle || "sans");
+    setVal("certificateLogoPosInput", s.logoPosition || "center");
+    setVal("certificateSigStyleInput", s.signatureStyle || "script");
+    setVal("certificateLogoDataInput", s.logoDataUrl || "");
+    setVal("certificateSigDataInput", s.signatureDataUrl || "");
+    setVal("certificateSealTextInput", s.sealText || "OFFICIAL SEAL");
+    setChk("certificateShowSealInput", s.showSeal !== false);
+    setChk("certificateShowQrInput", s.showQr !== false);
+    setChk("certificateShowOrnamentsInput", s.showOrnaments !== false);
+    setChk("certificateShowRibbonInput", s.showRibbon !== false);
     select.dataset.loadedEventId = String(id);
     setCertificateReleaseUi(Boolean(data.released));
     updateCertificateLivePreview();
@@ -3055,15 +3410,92 @@ async function loadCertificateSettings(eventId) {
 }
 
 function readCertificateSettingsForm() {
+  const val = (id, fb = "") => document.getElementById(id)?.value ?? fb;
+  const chk = (id, fb = true) => document.getElementById(id) ? Boolean(document.getElementById(id).checked) : fb;
   return {
-    template: document.getElementById("certificateTemplateInput")?.value || "classic",
-    title: document.getElementById("certificateTitleInput").value,
-    intro: document.getElementById("certificateIntroInput").value,
-    recognition: document.getElementById("certificateRecognitionInput").value,
-    signatoryName: document.getElementById("certificateSignerInput").value,
-    signatoryTitle: document.getElementById("certificateSignerTitleInput").value,
-    accentColor: document.getElementById("certificateAccentColorInput").value
+    template: val("certificateTemplateInput", "canva_aurora"),
+    orgName: val("certificateOrgNameInput", "EventNexus · Powered by Ascent Circle"),
+    title: val("certificateTitleInput", "Certificate of Participation"),
+    subtitle: val("certificateSubtitleInput", ""),
+    intro: val("certificateIntroInput", "This certificate is proudly presented to"),
+    recognition: val("certificateRecognitionInput", "for actively participating in"),
+    ribbonText: val("certificateRibbonTextInput", "VERIFIED ATTENDANCE"),
+    signatoryName: val("certificateSignerInput", "Event Organizing Committee"),
+    signatoryTitle: val("certificateSignerTitleInput", "EventNexus - Powered by Ascent Circle"),
+    signatory2Name: val("certificateSigner2Input", ""),
+    signatory2Title: val("certificateSigner2TitleInput", ""),
+    accentColor: val("certificateAccentColorInput", "#4f46e5"),
+    secondaryColor: val("certificateSecondaryColorInput", "#f59e0b"),
+    fontStyle: val("certificateFontStyleInput", "sans"),
+    logoPosition: val("certificateLogoPosInput", "center"),
+    logoDataUrl: val("certificateLogoDataInput", ""),
+    signatureStyle: val("certificateSigStyleInput", "script"),
+    signatureDataUrl: val("certificateSigDataInput", ""),
+    sealText: val("certificateSealTextInput", "OFFICIAL SEAL"),
+    showSeal: chk("certificateShowSealInput", true),
+    showQr: chk("certificateShowQrInput", true),
+    showOrnaments: chk("certificateShowOrnamentsInput", true),
+    showRibbon: chk("certificateShowRibbonInput", true)
   };
+}
+
+function bindSignatureDrawingPad() {
+  const canvas = document.getElementById("certificateSignaturePad");
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = "1";
+  const ctx = canvas.getContext("2d");
+  ctx.strokeStyle = "#1e1b4b";
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  let drawing = false;
+  const getPos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    return {
+      x: ((pt.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((pt.clientY - rect.top) / rect.height) * canvas.height
+    };
+  };
+  const start = (e) => {
+    e.preventDefault();
+    drawing = true;
+    const p = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+  const move = (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+  const finish = () => {
+    if (!drawing) return;
+    drawing = false;
+    const dataUrl = canvas.toDataURL("image/png");
+    const hidden = document.getElementById("certificateSigDataInput");
+    if (hidden) hidden.value = dataUrl;
+    const styleSel = document.getElementById("certificateSigStyleInput");
+    if (styleSel) styleSel.value = "drawn";
+    updateCertificateLivePreview();
+  };
+
+  canvas.addEventListener("mousedown", start);
+  canvas.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", finish);
+  canvas.addEventListener("touchstart", start, { passive: false });
+  canvas.addEventListener("touchmove", move, { passive: false });
+  canvas.addEventListener("touchend", finish);
+
+  document.getElementById("clearSignaturePadBtn")?.addEventListener("click", () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const hidden = document.getElementById("certificateSigDataInput");
+    if (hidden) hidden.value = "";
+    updateCertificateLivePreview();
+  });
 }
 
 function bindCertificateManager() {
@@ -3073,21 +3505,92 @@ function bindCertificateManager() {
     updateCertificateLivePreview();
   });
 
-  // Template selector cards
+  document.querySelectorAll("[data-cert-tab]").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      const target = tabBtn.dataset.certTab;
+      document.querySelectorAll("[data-cert-tab]").forEach((b) => b.classList.toggle("active", b === tabBtn));
+      document.querySelectorAll("[data-cert-panel]").forEach((p) => p.classList.toggle("active", p.dataset.certPanel === target));
+    });
+  });
+
+  document.querySelectorAll("[data-cert-preset]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const titleInput = document.getElementById("certificateTitleInput");
+      if (titleInput) titleInput.value = chip.dataset.certPreset;
+      updateCertificateLivePreview();
+    });
+  });
+
   document.querySelectorAll("[data-cert-template]").forEach((btn) => {
     btn.addEventListener("click", () => {
       setCertificateTemplateSelection(btn.dataset.certTemplate, true);
     });
   });
 
-  // Live preview updates on every keystroke or color change
+  document.getElementById("certificateLogoFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await normalizeImageFileToPngDataUrl(file, 360, 140);
+      document.getElementById("certificateLogoDataInput").value = dataUrl;
+      updateCertificateLivePreview();
+      showToast("Logo added", "Organization logo applied to the certificate preview.", "success");
+    } catch (err) {
+      setInlineMessage("certificateManagerMessage", err.message, "error");
+    }
+  });
+  document.getElementById("certificateLogoRemoveBtn")?.addEventListener("click", () => {
+    document.getElementById("certificateLogoDataInput").value = "";
+    const f = document.getElementById("certificateLogoFile");
+    if (f) f.value = "";
+    updateCertificateLivePreview();
+  });
+
+  bindSignatureDrawingPad();
+  document.getElementById("certificateSigFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await normalizeImageFileToPngDataUrl(file, 360, 110);
+      document.getElementById("certificateSigDataInput").value = dataUrl;
+      const styleSel = document.getElementById("certificateSigStyleInput");
+      if (styleSel) styleSel.value = "drawn";
+      updateCertificateLivePreview();
+      showToast("Signature uploaded", "Custom signature applied to the certificate.", "success");
+    } catch (err) {
+      setInlineMessage("certificateManagerMessage", err.message, "error");
+    }
+  });
+  document.getElementById("certificateSigRemoveBtn")?.addEventListener("click", () => {
+    document.getElementById("certificateSigDataInput").value = "";
+    const f = document.getElementById("certificateSigFile");
+    if (f) f.value = "";
+    const pad = document.getElementById("certificateSignaturePad");
+    if (pad) pad.getContext("2d")?.clearRect(0, 0, pad.width, pad.height);
+    updateCertificateLivePreview();
+  });
+
   [
+    "certificateOrgNameInput",
     "certificateTitleInput",
+    "certificateSubtitleInput",
     "certificateIntroInput",
     "certificateRecognitionInput",
+    "certificateRibbonTextInput",
     "certificateSignerInput",
     "certificateSignerTitleInput",
-    "certificateAccentColorInput"
+    "certificateSigner2Input",
+    "certificateSigner2TitleInput",
+    "certificateAccentColorInput",
+    "certificateSecondaryColorInput",
+    "certificateFontStyleInput",
+    "certificateLogoPosInput",
+    "certificateSigStyleInput",
+    "certificateSealTextInput",
+    "certificateShowSealInput",
+    "certificateShowQrInput",
+    "certificateShowOrnamentsInput",
+    "certificateShowRibbonInput"
   ].forEach((inputId) => {
     const el = document.getElementById(inputId);
     el?.addEventListener("input", updateCertificateLivePreview);

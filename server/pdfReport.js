@@ -14,16 +14,49 @@ const COLORS = {
 
 const PAGE_MARGIN = 44;
 const PAGE_FOOTER_GAP = 76;
-const CERTIFICATE_TEMPLATES = new Set(["classic", "modern", "executive", "gold"]);
+const CERTIFICATE_TEMPLATES = new Set([
+  "canva_aurora",
+  "canva_royal_seal",
+  "canva_obsidian",
+  "canva_tech_grid",
+  "canva_emerald_waves",
+  "canva_coral_studio",
+  "classic",
+  "modern",
+  "executive",
+  "gold"
+]);
 const DEFAULT_CERTIFICATE_CONFIG = {
-  template: "classic",
+  template: "canva_aurora",
   title: "Certificate of Participation",
+  subtitle: "",
   intro: "This certificate is proudly presented to",
   recognition: "for actively participating in",
+  orgName: "EventNexus · Powered by Ascent Circle",
   signatoryName: "Event Organizing Committee",
   signatoryTitle: "EventNexus - Powered by Ascent Circle",
-  accentColor: COLORS.accent
+  signatory2Name: "",
+  signatory2Title: "",
+  accentColor: COLORS.accent,
+  secondaryColor: "#d97706",
+  fontStyle: "sans",
+  logoDataUrl: "",
+  logoPosition: "center",
+  signatureDataUrl: "",
+  signatureStyle: "script",
+  showSeal: true,
+  sealText: "OFFICIAL SEAL",
+  showQr: true,
+  showOrnaments: true,
+  showRibbon: true,
+  ribbonText: "VERIFIED ATTENDANCE"
 };
+
+function decodeCertImageBuffer(dataUrl) {
+  const m = String(dataUrl || "").trim().match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  try { return Buffer.from(m[2], "base64"); } catch { return null; }
+}
 
 function readCertificateConfig(raw) {
   let value = raw;
@@ -35,18 +68,48 @@ function readCertificateConfig(raw) {
     const text = String(input ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
     return text || fallback;
   };
+  const optText = (input, maxLength) =>
+    String(input ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
   const rawTemplate = String(config.template || "").trim().toLowerCase();
   const accentColor = /^#[0-9a-f]{6}$/i.test(String(config.accentColor || ""))
     ? String(config.accentColor)
     : DEFAULT_CERTIFICATE_CONFIG.accentColor;
+  const secondaryColor = /^#[0-9a-f]{6}$/i.test(String(config.secondaryColor || ""))
+    ? String(config.secondaryColor)
+    : DEFAULT_CERTIFICATE_CONFIG.secondaryColor;
+  const fontStyle = ["sans", "serif", "mono"].includes(String(config.fontStyle || "").toLowerCase())
+    ? String(config.fontStyle).toLowerCase()
+    : "sans";
+  const logoPosition = ["center", "left", "right"].includes(String(config.logoPosition || "").toLowerCase())
+    ? String(config.logoPosition).toLowerCase()
+    : "center";
+  const signatureStyle = ["drawn", "script", "none"].includes(String(config.signatureStyle || "").toLowerCase())
+    ? String(config.signatureStyle).toLowerCase()
+    : "script";
   return {
-    template: CERTIFICATE_TEMPLATES.has(rawTemplate) ? rawTemplate : DEFAULT_CERTIFICATE_CONFIG.template,
+    template: CERTIFICATE_TEMPLATES.has(rawTemplate) ? rawTemplate : "classic",
     title: cleanText(config.title, DEFAULT_CERTIFICATE_CONFIG.title, 80),
+    subtitle: optText(config.subtitle, 100),
     intro: cleanText(config.intro, DEFAULT_CERTIFICATE_CONFIG.intro, 120),
     recognition: cleanText(config.recognition, DEFAULT_CERTIFICATE_CONFIG.recognition, 120),
+    orgName: cleanText(config.orgName, DEFAULT_CERTIFICATE_CONFIG.orgName, 90),
     signatoryName: cleanText(config.signatoryName, DEFAULT_CERTIFICATE_CONFIG.signatoryName, 80),
     signatoryTitle: cleanText(config.signatoryTitle, DEFAULT_CERTIFICATE_CONFIG.signatoryTitle, 80),
-    accentColor
+    signatory2Name: optText(config.signatory2Name, 80),
+    signatory2Title: optText(config.signatory2Title, 80),
+    accentColor,
+    secondaryColor,
+    fontStyle,
+    logoDataUrl: String(config.logoDataUrl || ""),
+    logoPosition,
+    signatureDataUrl: String(config.signatureDataUrl || ""),
+    signatureStyle,
+    showSeal: config.showSeal !== false,
+    sealText: cleanText(config.sealText, DEFAULT_CERTIFICATE_CONFIG.sealText, 24),
+    showQr: config.showQr !== false,
+    showOrnaments: config.showOrnaments !== false,
+    showRibbon: config.showRibbon !== false,
+    ribbonText: cleanText(config.ribbonText, DEFAULT_CERTIFICATE_CONFIG.ribbonText, 36)
   };
 }
 
@@ -500,8 +563,54 @@ function streamEventRosterReport(res, { event, registrations }) {
   doc.end();
 }
 
+function drawCertificateSeal(doc, cx, cy, r, primary, secondary, labelText, isDark = false) {
+  doc.save();
+  // Ribbon tails behind seal
+  doc.fillColor(primary);
+  doc.polygon([cx - 14, cy + r - 8], [cx - 20, cy + r + 24], [cx - 8, cy + r + 17], [cx - 2, cy + r + 24], [cx - 2, cy + r - 6]).fill();
+  doc.fillColor(secondary);
+  doc.polygon([cx + 2, cy + r - 6], [cx + 2, cy + r + 24], [cx + 8, cy + r + 17], [cx + 20, cy + r + 24], [cx + 14, cy + r - 8]).fill();
+  // Scalloped starburst outer ring
+  const spikes = 24;
+  const pts = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const rad = i % 2 === 0 ? r + 3 : r - 1.5;
+    const angle = (i * Math.PI) / spikes;
+    pts.push([cx + Math.cos(angle) * rad, cy + Math.sin(angle) * rad]);
+  }
+  doc.polygon(...pts).fill(secondary);
+  doc.circle(cx, cy, r - 4).fill(isDark ? "#0f172a" : "#ffffff");
+  doc.lineWidth(1.5).strokeColor(primary).circle(cx, cy, r - 7).stroke();
+  // Crisp 5-point vector star inside seal (no Unicode glyph fallback!)
+  const starPts = [];
+  const sy = cy - 13;
+  for (let i = 0; i < 10; i++) {
+    const sr = i % 2 === 0 ? 5.2 : 2.3;
+    const sa = -Math.PI / 2 + (i * Math.PI) / 5;
+    starPts.push([cx + Math.cos(sa) * sr, sy + Math.sin(sa) * sr]);
+  }
+  doc.polygon(...starPts).fill(secondary);
+  drawSingleLine(doc, String(labelText || "VERIFIED").toUpperCase(), cx - (r - 8), cy - 2, (r - 8) * 2, {
+    font: "Helvetica-Bold", fontSize: 6.4, minFontSize: 5, color: isDark ? "#f8fafc" : "#0f172a", align: "center"
+  });
+  drawSingleLine(doc, String(new Date().getFullYear()), cx - (r - 8), cy + 8, (r - 8) * 2, {
+    font: "Helvetica-Bold", fontSize: 6.5, minFontSize: 5.5, color: primary, align: "center"
+  });
+  doc.restore();
+}
+
+function getCertFontSet(fontStyle, template) {
+  if (fontStyle === "serif" || template === "canva_royal_seal" || template === "gold") {
+    return { bold: "Times-Bold", regular: "Times-Roman", italic: "Times-Italic" };
+  }
+  if (fontStyle === "mono" || template === "canva_tech_grid") {
+    return { bold: "Helvetica-Bold", regular: "Helvetica", italic: "Courier-Oblique" };
+  }
+  return { bold: "Helvetica-Bold", regular: "Helvetica", italic: "Helvetica-Oblique" };
+}
+
 function streamCertificatePdf(res, { attendee, event, registration }) {
-  const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 36 });
+  const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 0 });
   const config = readCertificateConfig(event.certificate_config_json);
   const slug = String(attendee.name || "attendee")
     .toLowerCase()
@@ -513,297 +622,269 @@ function streamCertificatePdf(res, { attendee, event, registration }) {
 
   const W = doc.page.width;
   const H = doc.page.height;
-  const tpl = config.template || "classic";
+  const tpl = config.template || "canva_aurora";
   const accent = config.accentColor || COLORS.accent;
-  const verifiedText = Number(registration.checked_in) === 1 ? "VERIFIED ATTENDANCE" : "CONFIRMED PARTICIPANT";
+  const secondary = config.secondaryColor || "#d97706";
+  const fonts = getCertFontSet(config.fontStyle, tpl);
+  const isDark = tpl === "canva_obsidian" || tpl === "executive" || tpl === "canva_tech_grid";
+  const isLeftAligned = tpl === "modern" || tpl === "canva_coral_studio";
+  const verifiedText = config.ribbonText || (Number(registration.checked_in) === 1 ? "VERIFIED ATTENDANCE" : "CONFIRMED PARTICIPANT");
   const passCodeStr = String(registration.pass_code || `EVR-${registration.reg_id}`);
-  const eventMetaLine = `Held on ${fmtDate(event.event_date)} at ${event.location || "Campus Venue"}${event.category ? ` - ${event.category}` : ""}`;
+  const eventMetaLine = `Held on ${fmtDate(event.event_date)} at ${event.location || "Campus Venue"}${event.category ? ` • ${event.category}` : ""}`;
 
-  if (tpl === "modern") {
-    // TEMPLATE 2: Modern Minimal — crisp left accent pillar, clean left-aligned editorial layout
-    doc.rect(0, 0, W, H).fill("#ffffff");
+  // Palette by template
+  const theme = {
+    bg: isDark ? (tpl === "canva_tech_grid" ? "#0b1120" : "#0f172a") : (tpl === "canva_royal_seal" || tpl === "gold" ? "#fffdf6" : tpl === "canva_coral_studio" ? "#fffaf5" : tpl === "canva_emerald_waves" ? "#f7fdf9" : "#fafafe"),
+    ink: isDark ? "#ffffff" : "#0f172a",
+    nameInk: isDark ? "#ffffff" : (tpl === "canva_royal_seal" || tpl === "gold" ? "#1c1917" : "#1e1b4b"),
+    body: isDark ? "#cbd5e1" : "#475569",
+    muted: isDark ? "#94a3b8" : "#64748b",
+    line: isDark ? "#475569" : "#cbd5e1"
+  };
+
+  // 1. Canvas Background & Template Architecture (8 Canva-grade layouts)
+  doc.rect(0, 0, W, H).fill(theme.bg);
+
+  if (tpl === "canva_aurora") {
+    // Diagonal geometric corner polygons + soft floating circles
+    if (config.showOrnaments) {
+      doc.save();
+      doc.polygon([0, 0], [220, 0], [0, 175]).fill(accent);
+      doc.polygon([0, 0], [160, 0], [0, 120]).fillOpacity(0.35).fill("#ffffff");
+      doc.fillOpacity(1).polygon([W, H], [W - 230, H], [W, H - 175]).fill(accent);
+      doc.polygon([W, H], [W - 140, H], [W, H - 105]).fill(secondary);
+      doc.fillOpacity(0.12).circle(W - 95, 95, 62).fill(accent);
+      doc.fillOpacity(0.14).circle(92, H - 90, 48).fill(secondary);
+      doc.restore();
+    }
+    doc.lineWidth(2).strokeColor(accent).rect(26, 26, W - 52, H - 52).stroke();
+    doc.lineWidth(0.8).strokeColor(secondary).rect(34, 34, W - 68, H - 68).stroke();
+  } else if (tpl === "canva_royal_seal" || tpl === "gold") {
+    const goldA = secondary || "#b45309";
+    doc.lineWidth(6).strokeColor(goldA).rect(22, 22, W - 44, H - 44).stroke();
+    doc.lineWidth(1.2).strokeColor(accent).rect(34, 34, W - 68, H - 68).stroke();
+    if (config.showOrnaments) {
+      [[22, 22], [W - 42, 22], [22, H - 42], [W - 42, H - 42]].forEach(([cx, cy]) => {
+        doc.rect(cx, cy, 20, 20).fill(goldA);
+        doc.rect(cx + 5, cy + 5, 10, 10).fill("#fffdf6");
+      });
+      doc.rect(W / 2 - 140, 22, 280, 10).fill(accent);
+    }
+  } else if (tpl === "canva_obsidian" || tpl === "executive") {
+    doc.lineWidth(2.5).strokeColor(secondary).rect(22, 22, W - 44, H - 44).stroke();
+    doc.lineWidth(0.9).strokeColor("#334155").rect(34, 34, W - 68, H - 68).stroke();
+    if (config.showOrnaments) {
+      doc.rect(34, 34, W - 68, 7).fill(accent);
+      doc.rect(34, H - 41, W - 68, 7).fill(secondary);
+      // Gold corner brackets
+      doc.save().lineWidth(4).strokeColor(secondary);
+      doc.moveTo(22, 68).lineTo(22, 22).lineTo(68, 22).stroke();
+      doc.moveTo(W - 68, 22).lineTo(W - 22, 22).lineTo(W - 22, 68).stroke();
+      doc.moveTo(22, H - 68).lineTo(22, H - 22).lineTo(68, H - 22).stroke();
+      doc.moveTo(W - 68, H - 22).lineTo(W - 22, H - 22).lineTo(W - 22, H - 68).stroke();
+      doc.restore();
+    }
+  } else if (tpl === "canva_tech_grid") {
+    // Subtle engineering dot-grid + glowing accent pillars
+    if (config.showOrnaments) {
+      doc.save().fillColor("#1e293b");
+      for (let gx = 40; gx < W - 30; gx += 28) {
+        for (let gy = 40; gy < H - 30; gy += 28) {
+          doc.circle(gx, gy, 1).fill();
+        }
+      }
+      doc.restore();
+      doc.rect(0, 0, 14, H).fill(accent);
+      doc.rect(W - 14, 0, 14, H).fill(secondary);
+    }
+    doc.lineWidth(1.5).strokeColor(accent).rect(28, 24, W - 56, H - 48).stroke();
+  } else if (tpl === "canva_emerald_waves") {
+    if (config.showOrnaments) {
+      doc.save();
+      doc.polygon([0, 0], [W, 0], [W, 44], [0, 82]).fill(accent);
+      doc.polygon([0, H], [W, H], [W, H - 72], [0, H - 34]).fill(accent);
+      doc.fillOpacity(0.22).polygon([0, 0], [W, 0], [W, 66], [0, 102]).fill(secondary);
+      doc.restore();
+    }
+    doc.lineWidth(1.2).strokeColor(accent).rect(26, 26, W - 52, H - 52).stroke();
+  } else if (tpl === "canva_coral_studio") {
+    // Editorial right geometric art block + warm canvas
+    if (config.showOrnaments) {
+      doc.rect(0, 0, 18, H).fill(accent);
+      doc.save().fillOpacity(0.14).circle(W - 70, 90, 95).fill(accent).restore();
+      doc.save().fillOpacity(0.18).circle(W - 55, H - 80, 75).fill(secondary).restore();
+    }
+    doc.lineWidth(1).strokeColor("#e7e5e4").rect(32, 22, W - 54, H - 44).stroke();
+  } else if (tpl === "modern") {
     doc.rect(0, 0, 26, H).fill(accent);
     doc.rect(26, 0, 4, H).fill("#e2e8f0");
     doc.lineWidth(1).strokeColor("#e2e8f0").rect(42, 24, W - 66, H - 48).stroke();
-
-    const lx = 76;
-    const lw = W - 132;
-    drawSingleLine(doc, "EVENTNEXUS  |  POWERED BY ASCENT CIRCLE", lx, 54, lw, {
-      font: "Helvetica-Bold", fontSize: 10, minFontSize: 8.5, color: accent
-    });
-    drawSingleLine(doc, config.title, lx, 82, lw, {
-      font: "Helvetica-Bold", fontSize: 32, minFontSize: 18, color: "#0f172a"
-    });
-    doc.rect(lx, 126, 92, 3.5).fill(accent);
-
-    drawSingleLine(doc, config.intro, lx, 154, lw, {
-      font: "Helvetica", fontSize: 13, minFontSize: 9.5, color: "#64748b"
-    });
-    drawSingleLine(doc, attendee.name || "Participant", lx, 184, lw, {
-      font: "Helvetica-Bold", fontSize: 32, minFontSize: 18, color: "#0f172a"
-    });
-    if (attendee.college) {
-      drawSingleLine(doc, `${attendee.college}${attendee.uid ? `  |  ID: ${attendee.uid}` : ""}`, lx, 228, lw, {
-        font: "Helvetica", fontSize: 12, minFontSize: 8.5, color: "#64748b"
-      });
-    }
-    drawSingleLine(doc, config.recognition, lx, 268, lw, {
-      font: "Helvetica", fontSize: 13, minFontSize: 9.5, color: "#334155"
-    });
-    drawSingleLine(doc, event.event_name || "Event", lx, 294, lw, {
-      font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent
-    });
-    drawSingleLine(doc, eventMetaLine, lx, 330, lw, {
-      font: "Helvetica", fontSize: 11.5, minFontSize: 8.5, color: "#475569"
-    });
-
-    doc.roundedRect(lx, 368, 196, 24, 12).fill("#ecfdf5");
-    drawSingleLine(doc, verifiedText, lx, 375.5, 196, {
-      font: "Helvetica-Bold", fontSize: 9.5, minFontSize: 8, color: "#059669", align: "center"
-    });
-
-    const sigY = H - 114;
-    doc.moveTo(lx, sigY).lineTo(lx + 210, sigY).strokeColor("#cbd5e1").lineWidth(1).stroke();
-    drawSingleLine(doc, config.signatoryName, lx, sigY + 8, 210, {
-      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a"
-    });
-    drawSingleLine(doc, config.signatoryTitle, lx, sigY + 24, 210, {
-      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#64748b"
-    });
-
-    const rx = W - 278;
-    doc.moveTo(rx, sigY).lineTo(rx + 210, sigY).strokeColor("#cbd5e1").lineWidth(1).stroke();
-    drawSingleLine(doc, passCodeStr, rx, sigY - 16, 210, {
-      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#0f172a", align: "right"
-    });
-    drawSingleLine(doc, "Verification Code", rx, sigY + 8, 210, {
-      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a", align: "right"
-    });
-    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, rx, sigY + 24, 210, {
-      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#64748b", align: "right"
-    });
-
-    doc.end();
-    return;
+  } else {
+    // Classic
+    doc.lineWidth(6).strokeColor("#1e1b4b").rect(24, 24, W - 48, H - 48).stroke();
+    doc.lineWidth(1.5).strokeColor(accent).rect(34, 34, W - 68, H - 68).stroke();
+    doc.rect(34, 34, W - 68, 10).fill(accent);
   }
 
-  if (tpl === "executive") {
-    // TEMPLATE 3: Midnight Executive — deep obsidian prestige card with luminous accent trim
-    doc.rect(0, 0, W, H).fill("#0f172a");
-    doc.lineWidth(2).strokeColor(accent).rect(24, 24, W - 48, H - 48).stroke();
-    doc.lineWidth(0.75).strokeColor("#334155").rect(34, 34, W - 68, H - 68).stroke();
-    doc.rect(34, 34, W - 68, 8).fill(accent);
-
-    drawSingleLine(doc, "EVENTNEXUS", 0, 66, W, {
-      font: "Helvetica-Bold", fontSize: 13, minFontSize: 11, color: accent, align: "center"
-    });
-    drawSingleLine(doc, "POWERED BY ASCENT CIRCLE", 0, 84, W, {
-      font: "Helvetica-Bold", fontSize: 8.5, minFontSize: 7.5, color: "#94a3b8", align: "center"
-    });
-    drawSingleLine(doc, config.title.toUpperCase(), 60, 110, W - 120, {
-      font: "Helvetica-Bold", fontSize: 33, minFontSize: 18, color: "#ffffff", align: "center"
-    });
-    doc.rect(W / 2 - 90, 154, 180, 2.5).fill(accent);
-
-    drawSingleLine(doc, config.intro, 70, 178, W - 140, {
-      font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#cbd5e1", align: "center"
-    });
-    drawSingleLine(doc, attendee.name || "Participant", 60, 206, W - 120, {
-      font: "Helvetica-Bold", fontSize: 31, minFontSize: 17, color: "#ffffff", align: "center"
-    });
-    if (attendee.college) {
-      drawSingleLine(doc, `${attendee.college}${attendee.uid ? ` - ID: ${attendee.uid}` : ""}`, 60, 248, W - 120, {
-        font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#94a3b8", align: "center"
-      });
-    }
-    drawSingleLine(doc, config.recognition, 70, 282, W - 140, {
-      font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#cbd5e1", align: "center"
-    });
-    drawSingleLine(doc, event.event_name || "Event", 64, 308, W - 128, {
-      font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent, align: "center"
-    });
-    drawSingleLine(doc, eventMetaLine, 64, 344, W - 128, {
-      font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#94a3b8", align: "center"
-    });
-
-    const pillW = 196;
-    doc.roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).fill("#1e293b");
-    doc.lineWidth(1).strokeColor(accent).roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).stroke();
-    drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 389.5, pillW, {
-      font: "Helvetica-Bold", fontSize: 9.5, minFontSize: 8, color: "#34d399", align: "center"
-    });
-
-    const sigY = H - 118;
-    doc.moveTo(96, sigY).lineTo(286, sigY).strokeColor("#475569").lineWidth(1).stroke();
-    drawSingleLine(doc, config.signatoryName, 96, sigY + 8, 190, {
-      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#f8fafc", align: "center"
-    });
-    drawSingleLine(doc, config.signatoryTitle, 96, sigY + 24, 190, {
-      font: "Helvetica", fontSize: 9.5, minFontSize: 7, color: "#94a3b8", align: "center"
-    });
-
-    doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor("#475569").lineWidth(1).stroke();
-    drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
-      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#f8fafc", align: "center"
-    });
-    drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
-      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#f8fafc", align: "center"
-    });
-    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, W - 296, sigY + 24, 210, {
-      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#94a3b8", align: "center"
-    });
-
-    doc.end();
-    return;
+  // 2. Organization Logo (uploaded PNG/JPEG)
+  const logoBuf = decodeCertImageBuffer(config.logoDataUrl);
+  let topOffset = 62;
+  if (logoBuf) {
+    try {
+      const logoH = 44;
+      const logoW = 130;
+      const logoX = isLeftAligned
+        ? 74
+        : config.logoPosition === "left"
+        ? 62
+        : config.logoPosition === "right"
+        ? W - 62 - logoW
+        : (W - logoW) / 2;
+      doc.image(logoBuf, logoX, 46, { fit: [logoW, logoH], align: isLeftAligned ? "left" : config.logoPosition === "left" ? "left" : config.logoPosition === "right" ? "right" : "center", valign: "center" });
+      if (isLeftAligned || config.logoPosition === "center") topOffset = 100;
+    } catch { /* ignore unreadable image */ }
   }
 
-  if (tpl === "gold") {
-    // TEMPLATE 4: Summit Honor — warm ivory parchment, gold prestige border, formal serif typography
-    const goldPrimary = "#b45309";
-    const goldSoft = "#d97706";
-    doc.rect(0, 0, W, H).fill("#fffdf7");
-    doc.lineWidth(5).strokeColor(goldPrimary).rect(22, 22, W - 44, H - 44).stroke();
-    doc.lineWidth(1.2).strokeColor(goldSoft).rect(32, 32, W - 64, H - 64).stroke();
-    // Decorative corner squares
-    [[22, 22], [W - 38, 22], [22, H - 38], [W - 38, H - 38]].forEach(([cx, cy]) => {
-      doc.rect(cx, cy, 16, 16).fill(goldPrimary);
-    });
+  // 3. Main Certificate Typography
+  const lx = isLeftAligned ? 74 : 64;
+  const lw = isLeftAligned ? W - 150 : W - 128;
+  const align = isLeftAligned ? "left" : "center";
 
-    drawSingleLine(doc, "EVENTNEXUS  •  ASCENT CIRCLE", 0, 62, W, {
-      font: "Times-Bold", fontSize: 12, minFontSize: 10, color: goldPrimary, align: "center"
-    });
-    drawSingleLine(doc, config.title.toUpperCase(), 60, 94, W - 120, {
-      font: "Times-Bold", fontSize: 34, minFontSize: 19, color: "#1c1917", align: "center"
-    });
-    doc.rect(W / 2 - 110, 140, 220, 2).fill(goldSoft);
+  drawSingleLine(doc, String(config.orgName || "EVENTNEXUS • ASCENT CIRCLE").toUpperCase(), lx, topOffset, lw, {
+    font: fonts.bold, fontSize: 10.5, minFontSize: 8, color: accent, align
+  });
 
-    drawSingleLine(doc, config.intro, 70, 166, W - 140, {
-      font: "Times-Italic", fontSize: 15, minFontSize: 10, color: "#57534e", align: "center"
-    });
-    drawSingleLine(doc, attendee.name || "Participant", 60, 198, W - 120, {
-      font: "Times-Bold", fontSize: 33, minFontSize: 18, color: "#1c1917", align: "center"
-    });
-    if (attendee.college) {
-      drawSingleLine(doc, `${attendee.college}${attendee.uid ? ` - ID: ${attendee.uid}` : ""}`, 60, 242, W - 120, {
-        font: "Times-Roman", fontSize: 13, minFontSize: 9, color: "#78716c", align: "center"
-      });
-    }
-    drawSingleLine(doc, config.recognition, 70, 276, W - 140, {
-      font: "Times-Italic", fontSize: 15, minFontSize: 10, color: "#44403c", align: "center"
-    });
-    drawSingleLine(doc, event.event_name || "Event", 64, 306, W - 128, {
-      font: "Times-Bold", fontSize: 23, minFontSize: 14, color: accent, align: "center"
-    });
-    drawSingleLine(doc, eventMetaLine, 64, 342, W - 128, {
-      font: "Times-Roman", fontSize: 12.5, minFontSize: 8.5, color: "#57534e", align: "center"
-    });
+  const titleY = topOffset + 24;
+  drawSingleLine(doc, isLeftAligned ? config.title : config.title.toUpperCase(), lx, titleY, lw, {
+    font: fonts.bold, fontSize: 31, minFontSize: 17, color: theme.ink, align
+  });
 
-    const pillW = 200;
-    doc.roundedRect(W / 2 - pillW / 2, 380, pillW, 24, 12).fill("#fef3c7");
-    drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 387.5, pillW, {
-      font: "Helvetica-Bold", fontSize: 9.2, minFontSize: 8, color: goldPrimary, align: "center"
+  const subY = titleY + 38;
+  if (config.subtitle) {
+    drawSingleLine(doc, config.subtitle, lx, subY, lw, {
+      font: fonts.italic, fontSize: 12, minFontSize: 8.5, color: secondary, align
     });
-
-    const sigY = H - 116;
-    doc.moveTo(96, sigY).lineTo(286, sigY).strokeColor(goldSoft).lineWidth(1).stroke();
-    drawSingleLine(doc, config.signatoryName, 96, sigY + 8, 190, {
-      font: "Times-Bold", fontSize: 12, minFontSize: 8.5, color: "#1c1917", align: "center"
-    });
-    drawSingleLine(doc, config.signatoryTitle, 96, sigY + 24, 190, {
-      font: "Times-Roman", fontSize: 10, minFontSize: 7.5, color: "#78716c", align: "center"
-    });
-
-    doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor(goldSoft).lineWidth(1).stroke();
-    drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
-      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#1c1917", align: "center"
-    });
-    drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
-      font: "Times-Bold", fontSize: 12, minFontSize: 8.5, color: "#1c1917", align: "center"
-    });
-    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, W - 296, sigY + 24, 210, {
-      font: "Times-Roman", fontSize: 10, minFontSize: 7.5, color: "#78716c", align: "center"
-    });
-
-    doc.end();
-    return;
   }
 
-  // TEMPLATE 1 (Default): Royal Classic — crisp frame with branded accent color
-  doc.rect(0, 0, W, H).fill("#fafafe");
-  doc.lineWidth(6).strokeColor("#1e1b4b").rect(24, 24, W - 48, H - 48).stroke();
-  doc.lineWidth(1.5).strokeColor(accent).rect(34, 34, W - 68, H - 68).stroke();
+  const divY = config.subtitle ? subY + 18 : titleY + 42;
+  if (isLeftAligned) {
+    doc.rect(lx, divY, 108, 3).fill(accent);
+  } else {
+    doc.rect(W / 2 - 95, divY, 190, 2.5).fill(accent);
+  }
 
-  doc.rect(34, 34, W - 68, 10).fill(accent);
-
-  drawSingleLine(doc, "EVENTNEXUS", 0, 66, W, {
-    font: "Helvetica-Bold", fontSize: 13, minFontSize: 12, color: accent, align: "center"
-  });
-  drawSingleLine(doc, "POWERED BY ASCENT CIRCLE", 0, 84, W, {
-    font: "Helvetica-Bold", fontSize: 8.5, minFontSize: 8, color: COLORS.muted, align: "center"
+  const introY = divY + 18;
+  drawSingleLine(doc, config.intro, lx, introY, lw, {
+    font: fonts.italic, fontSize: 13, minFontSize: 9, color: theme.body, align
   });
 
-  drawSingleLine(doc, config.title.toUpperCase(), 60, 108, W - 120, {
-    font: "Helvetica-Bold", fontSize: 34, minFontSize: 19, color: "#0f172a", align: "center"
+  const nameY = introY + 24;
+  drawSingleLine(doc, attendee.name || "Participant", lx, nameY, lw, {
+    font: fonts.bold, fontSize: 31, minFontSize: 17, color: theme.nameInk, align
   });
 
-  doc.rect(W / 2 - 90, 152, 180, 2.5).fill(accent);
-
-  drawSingleLine(doc, config.intro, 70, 178, W - 140, {
-    font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#475569", align: "center"
-  });
-
-  // Attendee Name
-  drawSingleLine(doc, attendee.name || "Participant", 60, 206, W - 120, {
-    font: "Helvetica-Bold", fontSize: 30, minFontSize: 17, color: "#1e1b4b", align: "center"
-  });
-
+  let nextY = nameY + 40;
   if (attendee.college) {
-    drawSingleLine(doc, `${attendee.college}${attendee.uid ? ` - ID: ${attendee.uid}` : ""}`, 60, 248, W - 120, {
-      font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#64748b", align: "center"
+    drawSingleLine(doc, `${attendee.college}${attendee.uid ? `  •  ID: ${attendee.uid}` : ""}`, lx, nextY, lw, {
+      font: fonts.regular, fontSize: 11.5, minFontSize: 8, color: theme.muted, align
+    });
+    nextY += 24;
+  } else {
+    nextY += 8;
+  }
+
+  drawSingleLine(doc, config.recognition, lx, nextY, lw, {
+    font: fonts.italic, fontSize: 12.5, minFontSize: 9, color: theme.body, align
+  });
+  drawSingleLine(doc, event.event_name || "Event", lx, nextY + 22, lw, {
+    font: fonts.bold, fontSize: 21, minFontSize: 13, color: accent, align
+  });
+  drawSingleLine(doc, eventMetaLine, lx, nextY + 50, lw, {
+    font: fonts.regular, fontSize: 11.5, minFontSize: 8, color: theme.muted, align
+  });
+
+  // 4. Attendance Ribbon Pill
+  if (config.showRibbon) {
+    const pillW = 204;
+    const pillX = isLeftAligned ? lx : W / 2 - pillW / 2;
+    const pillY = nextY + 76;
+    doc.roundedRect(pillX, pillY, pillW, 22, 11).fill(isDark ? "#1e293b" : "#ecfdf5");
+    if (isDark) doc.lineWidth(1).strokeColor(accent).roundedRect(pillX, pillY, pillW, 22, 11).stroke();
+    drawSingleLine(doc, verifiedText.toUpperCase(), pillX, pillY + 6.5, pillW, {
+      font: "Helvetica-Bold", fontSize: 8.8, minFontSize: 7, color: isDark ? "#34d399" : "#059669", align: "center"
     });
   }
 
-  drawSingleLine(doc, config.recognition, 70, 282, W - 140, {
-    font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#334155", align: "center"
+  // 5. Decorative Official Seal Medallion
+  if (config.showSeal) {
+    const sealX = isLeftAligned ? W - 115 : W - 112;
+    const sealY = isLeftAligned ? 148 : 138;
+    drawCertificateSeal(doc, sealX, sealY, 34, accent, secondary, config.sealText, isDark);
+  }
+
+  // 6. Signature Row (Primary Signatory + Optional 2nd Signatory + Verification QR/Code)
+  const sigY = H - 104;
+  const sigBuf = decodeCertImageBuffer(config.signatureDataUrl);
+  const hasSig2 = Boolean(config.signatory2Name);
+
+  // Primary signatory
+  const sig1X = 78;
+  const sig1W = hasSig2 ? 175 : 200;
+  if (config.signatureStyle === "drawn" && sigBuf) {
+    try {
+      doc.image(sigBuf, sig1X + 20, sigY - 40, { fit: [sig1W - 40, 36], align: "center", valign: "bottom" });
+    } catch {}
+  } else if (config.signatureStyle === "script") {
+    drawSingleLine(doc, config.signatoryName, sig1X, sigY - 26, sig1W, {
+      font: "Times-Italic", fontSize: 17, minFontSize: 11, color: accent, align: "center"
+    });
+  }
+  doc.moveTo(sig1X, sigY).lineTo(sig1X + sig1W, sigY).strokeColor(theme.line).lineWidth(1).stroke();
+  drawSingleLine(doc, config.signatoryName, sig1X, sigY + 7, sig1W, {
+    font: fonts.bold, fontSize: 10.5, minFontSize: 8, color: theme.ink, align: "center"
+  });
+  drawSingleLine(doc, config.signatoryTitle, sig1X, sigY + 22, sig1W, {
+    font: fonts.regular, fontSize: 8.8, minFontSize: 7, color: theme.muted, align: "center"
   });
 
-  // Event Name
-  drawSingleLine(doc, event.event_name || "Event", 64, 308, W - 128, {
-    font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent, align: "center"
+  // Optional 2nd signatory (centered)
+  if (hasSig2) {
+    const sig2W = 175;
+    const sig2X = (W - sig2W) / 2 - (config.showQr ? 26 : 0);
+    if (config.signatureStyle !== "none") {
+      drawSingleLine(doc, config.signatory2Name, sig2X, sigY - 26, sig2W, {
+        font: "Times-Italic", fontSize: 16, minFontSize: 10, color: secondary, align: "center"
+      });
+    }
+    doc.moveTo(sig2X, sigY).lineTo(sig2X + sig2W, sigY).strokeColor(theme.line).lineWidth(1).stroke();
+    drawSingleLine(doc, config.signatory2Name, sig2X, sigY + 7, sig2W, {
+      font: fonts.bold, fontSize: 10.5, minFontSize: 8, color: theme.ink, align: "center"
+    });
+    if (config.signatory2Title) {
+      drawSingleLine(doc, config.signatory2Title, sig2X, sigY + 22, sig2W, {
+        font: fonts.regular, fontSize: 8.8, minFontSize: 7, color: theme.muted, align: "center"
+      });
+    }
+  }
+
+  // Verification Code + Optional Scannable QR Code (bottom-right)
+  const qrSize = config.showQr ? 54 : 0;
+  const verW = 188;
+  const verX = W - 78 - verW - (config.showQr ? qrSize + 14 : 0);
+  doc.moveTo(verX, sigY).lineTo(verX + verW, sigY).strokeColor(theme.line).lineWidth(1).stroke();
+  drawSingleLine(doc, passCodeStr, verX, sigY - 15, verW, {
+    font: "Courier-Bold", fontSize: 8.8, minFontSize: 6.5, color: theme.ink, align: "center"
+  });
+  drawSingleLine(doc, "Verification Code", verX, sigY + 7, verW, {
+    font: fonts.bold, fontSize: 10, minFontSize: 8, color: theme.ink, align: "center"
+  });
+  drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, verX, sigY + 22, verW, {
+    font: fonts.regular, fontSize: 8.8, minFontSize: 7, color: theme.muted, align: "center"
   });
 
-  // Event Date & Location
-  drawSingleLine(doc, eventMetaLine, 64, 344, W - 128, {
-    font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#475569", align: "center"
-  });
-
-  // Verified Attendance Pill
-  const pillW = 196;
-  doc.roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).fill("#ecfdf5");
-  drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 389.5, pillW, {
-    font: "Helvetica-Bold", fontSize: 9.5, minFontSize: 8, color: "#059669", align: "center"
-  });
-
-  // Signature & Verification Footer
-  const sigY = H - 118;
-  doc.moveTo(96, sigY).lineTo(286, sigY).strokeColor("#94a3b8").lineWidth(1).stroke();
-  drawSingleLine(doc, config.signatoryName, 96, sigY + 8, 190, {
-    font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a", align: "center"
-  });
-  drawSingleLine(doc, config.signatoryTitle, 96, sigY + 24, 190, {
-    font: "Helvetica", fontSize: 9.5, minFontSize: 7, color: "#64748b", align: "center"
-  });
-
-  doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor("#94a3b8").lineWidth(1).stroke();
-  drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
-    font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#0f172a", align: "center"
-  });
-  drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
-    font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a", align: "center"
-  });
-  drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, W - 296, sigY + 24, 210, {
-    font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#64748b", align: "center"
-  });
+  if (config.showQr) {
+    drawMiniQrInPdf(doc, passCodeStr, W - 74 - qrSize, sigY - 22, qrSize);
+  }
 
   doc.end();
 }

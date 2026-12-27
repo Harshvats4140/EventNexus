@@ -185,7 +185,8 @@ app.use((req, res, next) => {
   return res.status(403).json({ success: false, error: "We couldn't complete that request. Refresh the page and try again." });
 });
 
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "3mb" }));
+const UPI_PAYMENT_ID = String(process.env.UPI_PAYMENT_ID || "harshvats4140@oksbi").trim();
 
 // Auto-invalidate hot public read cache on any mutating API call
 app.use("/api", (req, res, next) => {
@@ -1201,6 +1202,7 @@ app.post("/api/register", registerLimiter, async (req, res) => {
   const team_name = String(req.body?.team_name || "").trim().slice(0, 120);
   const team_invite_code = String(req.body?.team_invite_code || "").trim().toUpperCase();
   const custom_answers = req.body?.custom_answers && typeof req.body.custom_answers === "object" ? req.body.custom_answers : null;
+  const rawPaymentRef = String(req.body?.payment_reference || "").trim().replace(/[^a-zA-Z0-9 _.-]/g, "").slice(0, 64);
 
   if (name.length < 2 || name.length > 100) {
     return res.status(400).json({ success: false, error: "Please enter a valid full name." });
@@ -1354,7 +1356,11 @@ app.post("/api/register", registerLimiter, async (req, res) => {
     }
 
     const finalFee = Math.max(0, Math.round((baseFee - discountAmount) * 100) / 100);
-    const paymentStatus = regStatus === "confirmed" && finalFee > 0 ? "pending" : "not_required";
+    const submittedTxn = finalFee > 0 && rawPaymentRef.length >= 6 ? rawPaymentRef : null;
+    const paymentStatus = regStatus === "confirmed" && finalFee > 0
+      ? (submittedTxn ? "pending_verification" : "pending")
+      : "not_required";
+    const paymentMethod = submittedTxn ? "upi" : null;
 
     const [existingUsers] = await conn.query("SELECT user_id FROM users WHERE email = ?", [email]);
     let userId;
@@ -1379,9 +1385,9 @@ app.post("/api/register", registerLimiter, async (req, res) => {
 
     const passCode = generatePassCode();
     const [regRes] = await conn.query(
-      `INSERT INTO registrations (user_id, event_id, tier_id, team_id, custom_answers_json, status, pass_code, fee_amount, promo_code, discount_amount, registration_source, payment_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, event_id, resolvedTierId, resolvedTeamId, answersJson, regStatus, passCode, finalFee, appliedPromo, discountAmount, registrationSource, paymentStatus]
+      `INSERT INTO registrations (user_id, event_id, tier_id, team_id, custom_answers_json, status, pass_code, fee_amount, promo_code, discount_amount, registration_source, payment_status, payment_method, payment_reference)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, event_id, resolvedTierId, resolvedTeamId, answersJson, regStatus, passCode, finalFee, appliedPromo, discountAmount, registrationSource, paymentStatus, paymentMethod, submittedTxn]
     );
     const regId = regRes.insertId;
 
@@ -1423,6 +1429,9 @@ app.post("/api/register", registerLimiter, async (req, res) => {
       promo_code: appliedPromo,
       discount_amount: discountAmount,
       payment_status: paymentStatus,
+      payment_reference: submittedTxn,
+      upi_id: UPI_PAYMENT_ID,
+      online_payment_available: getGatewayConfig().configured,
       team_name: resolvedTeamName,
       team_invite_code: resolvedTeamCode
     });
@@ -1463,6 +1472,8 @@ app.get("/api/my-passes", lookupLimiter, async (req, res) => {
         r.fee_amount,
         r.payment_status,
         r.payment_method,
+        r.payment_reference,
+        t.name AS tier_name,
         u.name,
         e.event_id,
         e.event_name,
@@ -1476,13 +1487,69 @@ app.get("/api/my-passes", lookupLimiter, async (req, res) => {
       FROM registrations r
       JOIN users u ON r.user_id = u.user_id
       JOIN events e ON r.event_id = e.event_id
+      LEFT JOIN ticket_tiers t ON t.tier_id = r.tier_id
       WHERE r.pass_code = ?
       LIMIT 1
     `, [code]);
-    res.json({ passes: rows });
+    res.json({ passes: rows, upi_id: UPI_PAYMENT_ID });
   } catch (err) {
     console.error("Pass lookup error:", err);
     res.status(500).json({ error: "Failed to look up passes." });
+  }
+});
+
+app.post("/api/my-passes/submit-payment", lookupLimiter, async (req, res) => {
+  const passCode = String(req.body?.pass_code || "").trim().toUpperCase();
+  const transactionId = String(req.body?.transaction_id || "").trim().replace(/[^a-zA-Z0-9 _.-]/g, "").slice(0, 64);
+
+  if (!PASS_CODE_RE.test(passCode)) {
+    return res.status(400).json({ success: false, error: "Enter a valid pass code." });
+  }
+  if (transactionId.length < 6) {
+    return res.status(400).json({ success: false, error: "Please enter a valid UPI Transaction ID / UTR number (at least 6 characters)." });
+  }
+
+  try {
+    const [rows] = await db.query(
+      `SELECT r.reg_id, r.fee_amount, r.payment_status, r.status, u.name, u.email, e.event_name
+       FROM registrations r
+       JOIN users u ON r.user_id = u.user_id
+       JOIN events e ON r.event_id = e.event_id
+       WHERE r.pass_code = ?
+       LIMIT 1`,
+      [passCode]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, error: "Registration pass not found." });
+    }
+    const rec = rows[0];
+    if (rec.status === "waitlisted") {
+      return res.status(400).json({ success: false, error: "Payment is only needed once your waitlist spot is confirmed." });
+    }
+    if (Number(rec.fee_amount || 0) <= 0) {
+      return res.status(400).json({ success: false, error: "This event is free — no payment is required." });
+    }
+    if (rec.payment_status === "paid") {
+      return res.json({ success: true, already_verified: true, payment_status: "paid", message: "Your payment is already verified!" });
+    }
+
+    await db.query(
+      `UPDATE registrations
+       SET payment_status = 'pending_verification', payment_method = 'upi', payment_reference = ?, paid_at = NULL
+       WHERE reg_id = ?`,
+      [transactionId, rec.reg_id]
+    );
+    logAudit("PAYMENT_PROOF_SUBMITTED", "registration", rec.reg_id, `${rec.name} submitted UPI Transaction ID ${transactionId} for ${rec.event_name}`, rec.email);
+    res.json({
+      success: true,
+      payment_status: "pending_verification",
+      payment_reference: transactionId,
+      upi_id: UPI_PAYMENT_ID,
+      message: "Transaction ID submitted! Your registration will be verified once approved by the organizer."
+    });
+  } catch (err) {
+    console.error("Submit UPI payment error:", err);
+    res.status(500).json({ success: false, error: "Could not submit transaction ID right now. Please try again." });
   }
 });
 
@@ -1867,10 +1934,10 @@ app.put("/api/registrations/:regId/payment", requireEventAdmin((req) => relatedE
   const payment_method = req.body?.payment_method ? String(req.body.payment_method).trim().toLowerCase() : null;
   const payment_reference = req.body?.payment_reference ? String(req.body.payment_reference).trim().slice(0, 120) : null;
 
-  if (!["pending", "paid", "not_required"].includes(payment_status)) {
+  if (!["pending", "pending_verification", "paid", "rejected", "not_required"].includes(payment_status)) {
     return res.status(400).json({ success: false, error: "Invalid payment status." });
   }
-  if (payment_status === "paid" && (!payment_method || !ALLOWED_PAYMENT_METHODS.has(payment_method))) {
+  if (payment_status === "paid" && payment_method && !ALLOWED_PAYMENT_METHODS.has(payment_method)) {
     return res.status(400).json({ success: false, error: "Please select a valid payment method." });
   }
 
@@ -1906,17 +1973,23 @@ app.put("/api/registrations/:regId/payment", requireEventAdmin((req) => relatedE
       return res.status(400).json({ success: false, error: "A paid event cannot be marked as payment not required." });
     }
 
+    const resolvedMethod = payment_method || rec.payment_method || (payment_status === "paid" ? "upi" : null);
+    const resolvedRef = payment_reference !== null ? payment_reference : (rec.payment_reference || null);
     const shouldSendReceipt = payment_status === "paid" && rec.payment_status !== "paid";
     const paidAt = payment_status === "paid" ? (rec.paid_at || new Date()) : null;
     await conn.query(
       `UPDATE registrations SET payment_status = ?, payment_method = ?, payment_reference = ?, paid_at = ? WHERE reg_id = ?`,
-      [payment_status, payment_status === "paid" ? payment_method : null, payment_reference, paidAt, regId]
+      [payment_status, payment_status === "not_required" ? null : resolvedMethod, resolvedRef, paidAt, regId]
     );
     await conn.commit();
     sendReceipt = shouldSendReceipt;
 
-    logAudit("PAYMENT_RECORDED", "registration", regId, `Recorded INR ${Number(rec.fee_amount || 0).toFixed(2)} (${payment_method}) for ${rec.name}`);
-    res.json({ success: true });
+    const auditAction = payment_status === "paid" ? "PAYMENT_RECORDED" : payment_status === "rejected" ? "PAYMENT_REJECTED" : "PAYMENT_UPDATED";
+    const auditDetail = payment_status === "rejected"
+      ? `Rejected UPI payment proof (${resolvedRef || "no ref"}) for ${rec.name}`
+      : `Approved INR ${Number(rec.fee_amount || 0).toFixed(2)} (${resolvedMethod || "upi"}${resolvedRef ? `, ref ${resolvedRef}` : ""}) for ${rec.name}`;
+    logAudit(auditAction, "registration", regId, auditDetail, req.admin.email || req.admin.name);
+    res.json({ success: true, payment_status, payment_reference: resolvedRef });
   } catch (err) {
     if (conn) {
       try { await conn.rollback(); } catch { /* connection may already be committed */ }

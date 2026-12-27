@@ -1138,84 +1138,262 @@
           <div class="panel-card certificate-manager-card">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Certificate Studio &amp; Templates</h2>
-                <div class="panel-subtitle">Pick a template, customize the text with live preview, then release certificates to confirmed participants.</div>
+                <h2 class="panel-title">Certificate Designer Studio</h2>
+                <div class="panel-subtitle">Choose from 8 designer templates, upload your organization logo, draw or upload a signature, customize elements, and preview live.</div>
               </div>
               <span class="badge badge-warning" id="certificateReleaseStatus">Not released</span>
             </div>
             <div class="panel-body">
-              <input type="hidden" id="certificateTemplateInput" value="classic">
+              <input type="hidden" id="certificateTemplateInput" value="canva_aurora">
+              <input type="hidden" id="certificateLogoDataInput" value="">
+              <input type="hidden" id="certificateSigDataInput" value="">
+
               <div class="cert-template-section">
-                <div class="form-label" style="margin-bottom:8px;">Choose a certificate template</div>
+                <div class="form-label" style="margin-bottom:8px;">Designer Templates (8)</div>
                 <div class="cert-template-picker" id="certificateTemplatePicker" role="radiogroup" aria-label="Certificate templates">
-                  <button type="button" class="cert-template-card active" data-cert-template="classic" data-default-accent="#4f46e5" aria-pressed="true">
-                    <span class="cert-tpl-thumb tpl-thumb-classic"><i></i></span>
-                    <strong>Royal Classic</strong>
-                    <small>Double border &amp; top ribbon</small>
+                  <button type="button" class="cert-template-card active" data-cert-template="canva_aurora" data-default-accent="#4f46e5" data-default-secondary="#f59e0b" aria-pressed="true">
+                    <span class="cert-tpl-thumb tpl-thumb-aurora"><i></i><em></em></span>
+                    <strong>Aurora Geometric</strong>
+                    <small>Diagonal ribbons &amp; seal</small>
                   </button>
-                  <button type="button" class="cert-template-card" data-cert-template="modern" data-default-accent="#2563eb" aria-pressed="false">
-                    <span class="cert-tpl-thumb tpl-thumb-modern"><i></i></span>
-                    <strong>Modern Minimal</strong>
-                    <small>Left accent bar, clean editorial</small>
-                  </button>
-                  <button type="button" class="cert-template-card" data-cert-template="executive" data-default-accent="#818cf8" aria-pressed="false">
-                    <span class="cert-tpl-thumb tpl-thumb-executive"><i></i></span>
-                    <strong>Midnight Executive</strong>
-                    <small>Dark prestige frame &amp; trim</small>
-                  </button>
-                  <button type="button" class="cert-template-card" data-cert-template="gold" data-default-accent="#b45309" aria-pressed="false">
+                  <button type="button" class="cert-template-card" data-cert-template="canva_royal_seal" data-default-accent="#4f46e5" data-default-secondary="#b45309" aria-pressed="false">
                     <span class="cert-tpl-thumb tpl-thumb-gold"><i></i></span>
-                    <strong>Summit Honor</strong>
-                    <small>Gold border &amp; formal serif</small>
+                    <strong>Royal Crest</strong>
+                    <small>Gold frame &amp; serif award</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="canva_obsidian" data-default-accent="#818cf8" data-default-secondary="#d97706" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-obsidian"><i></i><em></em></span>
+                    <strong>Obsidian Gold</strong>
+                    <small>Dark luxury corner trim</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="canva_tech_grid" data-default-accent="#6366f1" data-default-secondary="#06b6d4" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-tech"><i></i><em></em></span>
+                    <strong>Cyber Grid</strong>
+                    <small>Hackathon &amp; tech summit</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="canva_emerald_waves" data-default-accent="#059669" data-default-secondary="#10b981" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-emerald"><i></i><em></em></span>
+                    <strong>Botanical Emerald</strong>
+                    <small>Modern angled wave bands</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="canva_coral_studio" data-default-accent="#ea580c" data-default-secondary="#f59e0b" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-coral"><i></i><em></em></span>
+                    <strong>Creative Studio</strong>
+                    <small>Warm editorial &amp; circles</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="classic" data-default-accent="#4f46e5" data-default-secondary="#4338ca" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-classic"><i></i></span>
+                    <strong>Classic Formal</strong>
+                    <small>Double border &amp; top bar</small>
+                  </button>
+                  <button type="button" class="cert-template-card" data-cert-template="modern" data-default-accent="#2563eb" data-default-secondary="#0284c7" aria-pressed="false">
+                    <span class="cert-tpl-thumb tpl-thumb-modern"><i></i></span>
+                    <strong>Swiss Minimal</strong>
+                    <small>Left pillar editorial</small>
                   </button>
                 </div>
               </div>
 
               <div class="certificate-studio-grid">
-                <div class="certificate-settings-grid">
-                  <label class="form-group">
-                    <span>Event</span>
-                    <select id="certificateEventSelect" class="select-control">
-                      <option value="">Select an event...</option>
-                    </select>
-                  </label>
-                  <label class="form-group">
-                    <span>Certificate heading</span>
-                    <input id="certificateTitleInput" class="input-control" maxlength="80" value="Certificate of Participation">
-                  </label>
-                  <label class="form-group">
-                    <span>Opening line</span>
-                    <input id="certificateIntroInput" class="input-control" maxlength="120" value="This certificate is proudly presented to">
-                  </label>
-                  <label class="form-group">
-                    <span>Recognition line</span>
-                    <input id="certificateRecognitionInput" class="input-control" maxlength="120" value="for actively participating in">
-                  </label>
-                  <label class="form-group">
-                    <span>Signature name</span>
-                    <input id="certificateSignerInput" class="input-control" maxlength="80" value="Event Organizing Committee">
-                  </label>
-                  <label class="form-group">
-                    <span>Signature title</span>
-                    <input id="certificateSignerTitleInput" class="input-control" maxlength="80" value="EventNexus - Powered by Ascent Circle">
-                  </label>
-                  <label class="form-group certificate-color-field">
-                    <span>Highlight colour</span>
-                    <input id="certificateAccentColorInput" class="input-control" type="color" value="#4f46e5" aria-label="Certificate highlight colour">
-                  </label>
+                <div class="cert-controls-pane">
+                  <div class="cert-studio-tabs" role="tablist" aria-label="Certificate customization sections">
+                    <button type="button" class="cert-studio-tab active" data-cert-tab="text">Text</button>
+                    <button type="button" class="cert-studio-tab" data-cert-tab="brand">Logo &amp; Style</button>
+                    <button type="button" class="cert-studio-tab" data-cert-tab="sign">Signatures</button>
+                    <button type="button" class="cert-studio-tab" data-cert-tab="elements">Elements</button>
+                  </div>
+
+                  <!-- TAB 1: TEXT & CONTENT -->
+                  <div class="cert-tab-panel active" data-cert-panel="text">
+                    <div class="certificate-settings-grid">
+                      <label class="form-group">
+                        <span>Event</span>
+                        <select id="certificateEventSelect" class="select-control">
+                          <option value="">Select an event...</option>
+                        </select>
+                      </label>
+                      <div class="form-group" style="grid-column:1 / -1;">
+                        <span>Quick Title Presets</span>
+                        <div class="cert-preset-chips">
+                          <button type="button" class="btn btn-ghost btn-sm" data-cert-preset="Certificate of Participation">Participation</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-cert-preset="Certificate of Excellence">Excellence</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-cert-preset="Certificate of Achievement">Achievement</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-cert-preset="Certificate of Appreciation">Appreciation</button>
+                        </div>
+                      </div>
+                      <label class="form-group" style="grid-column:1 / -1;">
+                        <span>Organization / Brand Header</span>
+                        <input id="certificateOrgNameInput" class="input-control" maxlength="90" value="EventNexus · Powered by Ascent Circle">
+                      </label>
+                      <label class="form-group">
+                        <span>Certificate Heading</span>
+                        <input id="certificateTitleInput" class="input-control" maxlength="80" value="Certificate of Participation">
+                      </label>
+                      <label class="form-group">
+                        <span>Subtitle / Award Tier <small style="color:var(--text-muted);">(Optional)</small></span>
+                        <input id="certificateSubtitleInput" class="input-control" maxlength="100" placeholder="e.g. First Place Winner / Honors">
+                      </label>
+                      <label class="form-group">
+                        <span>Opening Line</span>
+                        <input id="certificateIntroInput" class="input-control" maxlength="120" value="This certificate is proudly presented to">
+                      </label>
+                      <label class="form-group">
+                        <span>Recognition Line</span>
+                        <input id="certificateRecognitionInput" class="input-control" maxlength="120" value="for actively participating in">
+                      </label>
+                      <label class="form-group" style="grid-column:1 / -1;">
+                        <span>Badge Ribbon Text</span>
+                        <input id="certificateRibbonTextInput" class="input-control" maxlength="36" value="VERIFIED ATTENDANCE">
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- TAB 2: ORGANIZATION LOGO & STYLE -->
+                  <div class="cert-tab-panel" data-cert-panel="brand">
+                    <div class="certificate-settings-grid">
+                      <div class="form-group" style="grid-column:1 / -1;">
+                        <span>Organization Logo <small style="color:var(--text-muted);">(PNG / JPEG / WebP)</small></span>
+                        <div class="cert-upload-row">
+                          <input type="file" id="certificateLogoFile" class="input-control" accept="image/png,image/jpeg,image/webp">
+                          <button type="button" class="btn btn-secondary btn-sm" id="certificateLogoRemoveBtn" hidden>Remove</button>
+                        </div>
+                        <div id="certificateLogoThumbWrap" class="cert-asset-preview" hidden>
+                          <img id="certificateLogoThumb" alt="Organization logo preview">
+                          <span>Logo attached to certificate</span>
+                        </div>
+                      </div>
+                      <label class="form-group">
+                        <span>Logo Position</span>
+                        <select id="certificateLogoPosInput" class="select-control">
+                          <option value="center">Top Center</option>
+                          <option value="left">Top Left</option>
+                          <option value="right">Top Right</option>
+                        </select>
+                      </label>
+                      <label class="form-group">
+                        <span>Typography Style</span>
+                        <select id="certificateFontStyleInput" class="select-control">
+                          <option value="sans">Modern Sans</option>
+                          <option value="serif">Classic Serif</option>
+                          <option value="mono">Tech / Hackathon</option>
+                        </select>
+                      </label>
+                      <label class="form-group certificate-color-field">
+                        <span>Primary Colour</span>
+                        <input id="certificateAccentColorInput" class="input-control" type="color" value="#4f46e5" aria-label="Primary certificate colour">
+                      </label>
+                      <label class="form-group certificate-color-field">
+                        <span>Secondary / Seal Colour</span>
+                        <input id="certificateSecondaryColorInput" class="input-control" type="color" value="#f59e0b" aria-label="Secondary seal colour">
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- TAB 3: SIGNATURES (DRAW / UPLOAD / SCRIPT + 2ND SIGNATORY) -->
+                  <div class="cert-tab-panel" data-cert-panel="sign">
+                    <div class="certificate-settings-grid">
+                      <label class="form-group">
+                        <span>Signature Style</span>
+                        <select id="certificateSigStyleInput" class="select-control">
+                          <option value="script">Auto Script Signature</option>
+                          <option value="drawn">Custom Drawn / Uploaded Sign</option>
+                          <option value="none">Text Name Only</option>
+                        </select>
+                      </label>
+                      <label class="form-group">
+                        <span>Primary Signatory Name</span>
+                        <input id="certificateSignerInput" class="input-control" maxlength="80" value="Event Organizing Committee">
+                      </label>
+                      <label class="form-group" style="grid-column:1 / -1;">
+                        <span>Primary Signatory Title</span>
+                        <input id="certificateSignerTitleInput" class="input-control" maxlength="80" value="EventNexus - Powered by Ascent Circle">
+                      </label>
+                      <div class="form-group" style="grid-column:1 / -1;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                          <span>Draw Signature Pad</span>
+                          <button type="button" class="btn btn-ghost btn-sm" id="clearSignaturePadBtn" style="padding:2px 8px; font-size:11.5px;">Clear pad</button>
+                        </div>
+                        <canvas id="certificateSignaturePad" class="cert-sign-pad" width="380" height="100"></canvas>
+                        <div class="cert-upload-row" style="margin-top:8px;">
+                          <input type="file" id="certificateSigFile" class="input-control" accept="image/png,image/jpeg,image/webp" aria-label="Or upload signature image">
+                          <button type="button" class="btn btn-secondary btn-sm" id="certificateSigRemoveBtn" hidden>Remove</button>
+                        </div>
+                        <span class="form-hint">Draw directly with mouse/touch or upload a PNG signature scan.</span>
+                      </div>
+                      <label class="form-group">
+                        <span>2nd Signatory Name <small style="color:var(--text-muted);">(Optional)</small></span>
+                        <input id="certificateSigner2Input" class="input-control" maxlength="80" placeholder="e.g. Dr. Priya Sharma">
+                      </label>
+                      <label class="form-group">
+                        <span>2nd Signatory Title</span>
+                        <input id="certificateSigner2TitleInput" class="input-control" maxlength="80" placeholder="e.g. Faculty Coordinator">
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- TAB 4: ELEMENTS & DECORATIONS -->
+                  <div class="cert-tab-panel" data-cert-panel="elements">
+                    <div class="cert-elements-grid">
+                      <label class="cert-toggle-card">
+                        <input type="checkbox" id="certificateShowSealInput" checked>
+                        <div>
+                          <strong>Official Seal Medallion</strong>
+                          <small>Ribboned award seal badge on top-right</small>
+                        </div>
+                      </label>
+                      <label class="cert-toggle-card">
+                        <input type="checkbox" id="certificateShowQrInput" checked>
+                        <div>
+                          <strong>Scannable Verification QR</strong>
+                          <small>ISO QR code encoding the attendee pass code</small>
+                        </div>
+                      </label>
+                      <label class="cert-toggle-card">
+                        <input type="checkbox" id="certificateShowOrnamentsInput" checked>
+                        <div>
+                          <strong>Geometric Ornaments &amp; Accents</strong>
+                          <small>Template ribbons, corner brackets &amp; shapes</small>
+                        </div>
+                      </label>
+                      <label class="cert-toggle-card">
+                        <input type="checkbox" id="certificateShowRibbonInput" checked>
+                        <div>
+                          <strong>Verified Status Pill</strong>
+                          <small>Highlighted verification badge below event name</small>
+                        </div>
+                      </label>
+                      <label class="form-group" style="grid-column:1 / -1; margin-top:4px;">
+                        <span>Seal Medallion Label</span>
+                        <input id="certificateSealTextInput" class="input-control" maxlength="24" value="OFFICIAL SEAL" placeholder="e.g. OFFICIAL SEAL">
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
+                <!-- LIVE A4 LANDSCAPE PREVIEW -->
                 <div class="cert-preview-pane">
                   <div class="cert-preview-bar">
                     <span>LIVE PREVIEW (A4 LANDSCAPE)</span>
-                    <button type="button" class="btn btn-ghost btn-sm" id="previewCertificatePdfBtn">Open Sample PDF &nearr;</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="previewCertificatePdfBtn">Open Sample PDF &nearr;</button>
                   </div>
-                  <div class="cert-live-preview tpl-classic" id="certificateLivePreview" style="--cert-accent:#4f46e5;">
+                  <div class="cert-live-preview tpl-canva_aurora" id="certificateLivePreview" style="--cert-accent:#4f46e5; --cert-secondary:#f59e0b;">
+                    <div class="cert-pv-ornaments" id="certPvOrnaments">
+                      <span class="cert-orn-tl"></span>
+                      <span class="cert-orn-br"></span>
+                      <span class="cert-orn-c1"></span>
+                      <span class="cert-orn-c2"></span>
+                    </div>
                     <div class="cert-pv-frame">
                       <div class="cert-pv-ribbon"></div>
-                      <div class="cert-pv-brand">EVENTNEXUS</div>
-                      <div class="cert-pv-subbrand">POWERED BY ASCENT CIRCLE</div>
+                      <div class="cert-pv-seal" id="certPvSeal">
+                        <span class="cert-pv-seal-star">&#9733;</span>
+                        <strong id="certPvSealText">OFFICIAL SEAL</strong>
+                        <small>2026</small>
+                      </div>
+                      <img id="certPvLogo" class="cert-pv-logo pos-center" alt="Organization logo" hidden>
+                      <div class="cert-pv-brand" id="certPvOrgName">EVENTNEXUS · POWERED BY ASCENT CIRCLE</div>
                       <div class="cert-pv-title" id="certPvTitle">CERTIFICATE OF PARTICIPATION</div>
+                      <div class="cert-pv-subtitle" id="certPvSubtitle" hidden></div>
                       <div class="cert-pv-divider"></div>
                       <div class="cert-pv-intro" id="certPvIntro">This certificate is proudly presented to</div>
                       <div class="cert-pv-name">Aarav Sharma</div>
@@ -1223,18 +1401,29 @@
                       <div class="cert-pv-recog" id="certPvRecognition">for actively participating in</div>
                       <div class="cert-pv-event" id="certPvEvent">Your Event Name</div>
                       <div class="cert-pv-meta" id="certPvMeta">Held on Upcoming Date at Campus Venue</div>
-                      <div class="cert-pv-pill">VERIFIED ATTENDANCE</div>
+                      <div class="cert-pv-pill" id="certPvPill">VERIFIED ATTENDANCE</div>
                       <div class="cert-pv-footer">
                         <div class="cert-pv-sig">
+                          <img id="certPvSigImg" class="cert-pv-sig-img" alt="Signature" hidden>
+                          <span id="certPvSigScript" class="cert-pv-sig-script">Event Organizing Committee</span>
                           <div class="cert-pv-line"></div>
                           <strong id="certPvSigner">Event Organizing Committee</strong>
                           <span id="certPvSignerTitle">EventNexus - Powered by Ascent Circle</span>
                         </div>
-                        <div class="cert-pv-code">
-                          <code>EVR-SAMPLE2026PREVIEW</code>
+                        <div class="cert-pv-sig" id="certPvSig2Wrap" hidden>
+                          <span id="certPvSig2Script" class="cert-pv-sig-script"></span>
                           <div class="cert-pv-line"></div>
-                          <strong>Verification Code</strong>
-                          <span>Issued today</span>
+                          <strong id="certPvSigner2"></strong>
+                          <span id="certPvSigner2Title"></span>
+                        </div>
+                        <div class="cert-pv-code-wrap">
+                          <div class="cert-pv-code">
+                            <code>EVR-SAMPLE2026PREVIEW</code>
+                            <div class="cert-pv-line"></div>
+                            <strong>Verification Code</strong>
+                            <span>Issued today</span>
+                          </div>
+                          <div class="cert-pv-qr" id="certPvQr"></div>
                         </div>
                       </div>
                     </div>
@@ -1248,9 +1437,9 @@
                   <button type="button" class="btn btn-secondary btn-sm" id="copyParticipantCertLinkBtn">Copy participant download link</button>
                 </div>
                 <div class="cert-guide-steps">
-                  <div><span>1</span><div><strong>You release certificates here</strong><p>Click <em>Release certificates</em> below once your event finishes. Until released, downloads stay locked.</p></div></div>
-                  <div><span>2</span><div><strong>Participants open Find My Pass</strong><p>On the public portal (or right on their registration pass card), attendees click <strong>Find My Pass</strong>, enter their pass code (<code>EVR-...</code>), and click <strong>Certificate PDF</strong>.</p></div></div>
-                  <div><span>3</span><div><strong>Share the link via WhatsApp or MailPilot</strong><p>Use <em>Copy participant download link</em> above to send a direct link that opens <strong>Find My Pass</strong> automatically, or email everyone via <a href="https://mailpilot.cv" target="_blank" rel="noopener">MailPilot</a>.</p></div></div>
+                  <div><span>1</span><div><strong>Release when ready</strong><p>Click <em>Release certificates</em> below once your event finishes. Downloads stay locked until released.</p></div></div>
+                  <div><span>2</span><div><strong>Participants open Find My Pass</strong><p>Attendees click <strong>Find My Pass</strong> on the portal (or their pass card), enter their <code>EVR-...</code> code, and download their Certificate PDF.</p></div></div>
+                  <div><span>3</span><div><strong>Share via WhatsApp or MailPilot</strong><p>Use <em>Copy participant download link</em> above to open <strong>Find My Pass</strong> automatically, or email everyone via <a href="https://mailpilot.cv" target="_blank" rel="noopener">MailPilot</a>.</p></div></div>
                 </div>
               </div>
 
@@ -1901,6 +2090,7 @@
     </div>
   </div>
 
+  <script src="js/qr.js"></script>
   <script src="js/script.js"></script>
   <script src="js/enterprise.js"></script>
   <script src="js/auth.js"></script>

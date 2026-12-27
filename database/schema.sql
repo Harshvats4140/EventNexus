@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS registrations (
   promo_code VARCHAR(40) DEFAULT NULL,
   discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   registration_source VARCHAR(120) DEFAULT NULL,
-  payment_status ENUM('not_required', 'pending', 'paid') NOT NULL DEFAULT 'not_required',
+  payment_status ENUM('not_required', 'pending', 'pending_verification', 'paid', 'rejected') NOT NULL DEFAULT 'not_required',
   payment_method ENUM('cash', 'bank_transfer', 'upi', 'other') DEFAULT NULL,
   payment_reference VARCHAR(120) DEFAULT NULL,
   paid_at TIMESTAMP NULL DEFAULT NULL,

@@ -21,33 +21,94 @@ function verifyStaffPassword(password, storedHash) {
   return cand.length === exp.length && crypto.timingSafeEqual(cand, exp);
 }
 
-const CERTIFICATE_TEMPLATES = new Set(["classic", "modern", "executive", "gold"]);
+const CERTIFICATE_TEMPLATES = new Set([
+  "canva_aurora",
+  "canva_royal_seal",
+  "canva_obsidian",
+  "canva_tech_grid",
+  "canva_emerald_waves",
+  "canva_coral_studio",
+  "classic",
+  "modern",
+  "executive",
+  "gold"
+]);
+const CERTIFICATE_FONTS = new Set(["sans", "serif", "mono"]);
+const CERTIFICATE_LOGO_POS = new Set(["center", "left", "right"]);
+const CERTIFICATE_SIG_STYLES = new Set(["drawn", "script", "none"]);
+
 const DEFAULT_CERTIFICATE_CONFIG = Object.freeze({
-  template: "classic",
+  template: "canva_aurora",
   title: "Certificate of Participation",
+  subtitle: "",
   intro: "This certificate is proudly presented to",
   recognition: "for actively participating in",
+  orgName: "EventNexus · Powered by Ascent Circle",
   signatoryName: "Event Organizing Committee",
   signatoryTitle: "EventNexus - Powered by Ascent Circle",
-  accentColor: "#4f46e5"
+  signatory2Name: "",
+  signatory2Title: "",
+  accentColor: "#4f46e5",
+  secondaryColor: "#d97706",
+  fontStyle: "sans",
+  logoDataUrl: "",
+  logoPosition: "center",
+  signatureDataUrl: "",
+  signatureStyle: "script",
+  showSeal: true,
+  sealText: "OFFICIAL SEAL",
+  showQr: true,
+  showOrnaments: true,
+  showRibbon: true,
+  ribbonText: "VERIFIED ATTENDANCE"
 });
+
+function sanitizeImageDataUrl(raw, maxChars = 480000) {
+  const s = String(raw || "").trim();
+  if (!s || s.length > maxChars) return "";
+  if (!/^data:image\/(png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(s)) return "";
+  return s;
+}
 
 function sanitizeCertificateConfig(input = {}) {
   const text = (value, fallback, maxLength) => {
     const clean = String(value ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
     return clean || fallback;
   };
+  const optText = (value, maxLength) =>
+    String(value ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
   const rawTemplate = String(input.template || "").trim().toLowerCase();
+  const rawFont = String(input.fontStyle || "").trim().toLowerCase();
+  const rawLogoPos = String(input.logoPosition || "").trim().toLowerCase();
+  const rawSigStyle = String(input.signatureStyle || "").trim().toLowerCase();
   return {
     template: CERTIFICATE_TEMPLATES.has(rawTemplate) ? rawTemplate : DEFAULT_CERTIFICATE_CONFIG.template,
     title: text(input.title, DEFAULT_CERTIFICATE_CONFIG.title, 80),
+    subtitle: optText(input.subtitle, 100),
     intro: text(input.intro, DEFAULT_CERTIFICATE_CONFIG.intro, 120),
     recognition: text(input.recognition, DEFAULT_CERTIFICATE_CONFIG.recognition, 120),
+    orgName: text(input.orgName, DEFAULT_CERTIFICATE_CONFIG.orgName, 90),
     signatoryName: text(input.signatoryName, DEFAULT_CERTIFICATE_CONFIG.signatoryName, 80),
     signatoryTitle: text(input.signatoryTitle, DEFAULT_CERTIFICATE_CONFIG.signatoryTitle, 80),
+    signatory2Name: optText(input.signatory2Name, 80),
+    signatory2Title: optText(input.signatory2Title, 80),
     accentColor: /^#[0-9a-f]{6}$/i.test(String(input.accentColor || ""))
       ? String(input.accentColor)
-      : DEFAULT_CERTIFICATE_CONFIG.accentColor
+      : DEFAULT_CERTIFICATE_CONFIG.accentColor,
+    secondaryColor: /^#[0-9a-f]{6}$/i.test(String(input.secondaryColor || ""))
+      ? String(input.secondaryColor)
+      : DEFAULT_CERTIFICATE_CONFIG.secondaryColor,
+    fontStyle: CERTIFICATE_FONTS.has(rawFont) ? rawFont : DEFAULT_CERTIFICATE_CONFIG.fontStyle,
+    logoDataUrl: sanitizeImageDataUrl(input.logoDataUrl, 480000),
+    logoPosition: CERTIFICATE_LOGO_POS.has(rawLogoPos) ? rawLogoPos : DEFAULT_CERTIFICATE_CONFIG.logoPosition,
+    signatureDataUrl: sanitizeImageDataUrl(input.signatureDataUrl, 360000),
+    signatureStyle: CERTIFICATE_SIG_STYLES.has(rawSigStyle) ? rawSigStyle : DEFAULT_CERTIFICATE_CONFIG.signatureStyle,
+    showSeal: input.showSeal !== false,
+    sealText: text(input.sealText, DEFAULT_CERTIFICATE_CONFIG.sealText, 24),
+    showQr: input.showQr !== false,
+    showOrnaments: input.showOrnaments !== false,
+    showRibbon: input.showRibbon !== false,
+    ribbonText: text(input.ribbonText, DEFAULT_CERTIFICATE_CONFIG.ribbonText, 36)
   };
 }
 
@@ -1164,8 +1225,11 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       }
 
       const cfg = payments.getGatewayConfig();
-      if (cfg.provider === "sandbox" && process.env.NODE_ENV === "production") {
-        return res.status(503).json({ success: false, error: "Online payments are not configured for this deployment." });
+      if (!cfg.configured || cfg.provider === "sandbox") {
+        return res.status(503).json({
+          success: false,
+          error: "Online payment is not available yet. Your registration is saved and payment is still due. Contact the organiser for payment options."
+        });
       }
       if (cfg.provider === "razorpay") {
         const order = await payments.createRazorpayOrder({
@@ -1199,14 +1263,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
         return res.json({ success: true, provider: "stripe", checkout_url: session.url, session_id: session.id });
       }
 
-      // Sandbox / Offline mode when no live gateway keys are configured
-      const orderId = `SBX_${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
-      const [saved] = await db.query(
-        "UPDATE registrations SET gateway_provider = 'sandbox', gateway_order_id = ? WHERE reg_id = ? AND payment_status <> 'paid'",
-        [orderId, rec.reg_id]
-      );
-      if (saved.affectedRows !== 1) return res.status(409).json({ success: false, error: "This registration has already been paid." });
-      res.json({ success: true, provider: "sandbox", order_id: orderId, amount_inr: amount });
+      return res.status(503).json({ success: false, error: "Online payment is not available yet. Your registration is saved and payment is still due." });
     } catch (err) {
       console.error("Create payment order error:", err);
       res.status(500).json({ success: false, error: err.message || "Could not initialize payment." });
@@ -1221,8 +1278,8 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     const paymentId = String(req.body?.payment_id || "");
     const signature = String(req.body?.signature || "");
 
-    if (!passCode || !["razorpay", "stripe", "sandbox"].includes(provider)) {
-      return res.status(400).json({ success: false, error: "Pass code and a supported payment provider are required." });
+    if (!passCode || !["razorpay", "stripe"].includes(provider)) {
+      return res.status(400).json({ success: false, error: "We couldn't confirm this payment. Please start checkout again or contact the organiser." });
     }
 
     try {
@@ -1264,11 +1321,6 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
           return res.status(400).json({ success: false, error: "Stripe checkout is not paid for the expected registration and amount." });
         }
         refId = String(session.payment_intent || session.id);
-      } else {
-        if (process.env.NODE_ENV === "production") {
-          return res.status(403).json({ success: false, error: "Sandbox payment verification is disabled in production." });
-        }
-        refId = orderId;
       }
 
       const conn = await db.getConnection();
