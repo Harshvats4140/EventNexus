@@ -1551,9 +1551,10 @@ body[data-page="admin"] {
   z-index: 200;
   background: var(--bg-canvas);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
 }
 
 .auth-gate::before {
@@ -1575,10 +1576,12 @@ body[data-page="admin"] {
   z-index: 1;
   width: 100%;
   max-width: 410px;
+  margin: auto 0;
+  flex-shrink: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  padding: 32px;
+  padding: 28px 32px;
   box-shadow: var(--shadow-lg);
 }
 
