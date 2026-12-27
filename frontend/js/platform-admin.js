@@ -56,7 +56,7 @@
   const formatEventSchedule = (dateVal, timeVal) => {
     if (!dateVal) return "TBD";
     const raw = String(dateVal).trim();
-    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(raw);
     if (Number.isNaN(d.getTime())) return raw;
     const datePart = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -72,7 +72,7 @@
 
   const isPastEventDate = (dateVal) => {
     if (!dateVal) return false;
-    const m = String(dateVal).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const m = String(dateVal).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(dateVal);
     if (Number.isNaN(d.getTime())) return false;
     const today = new Date();

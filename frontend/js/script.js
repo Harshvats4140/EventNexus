@@ -167,7 +167,7 @@ function parseLocalDate(dateStr) {
   if (!dateStr) return null;
   if (dateStr instanceof Date) return Number.isNaN(dateStr.getTime()) ? null : dateStr;
   const raw = String(dateStr).trim();
-  const isoDay = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const isoDay = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoDay) {
     const d = new Date(Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3]));
     return Number.isNaN(d.getTime()) ? null : d;
@@ -1133,6 +1133,11 @@ async function initEventDetailPage() {
       }
       openModal("posterModal");
     });
+    document.getElementById("printEventFlyerBtn")?.addEventListener("click", () => {
+      document.body.classList.add("print-flyer-ready");
+      window.print();
+    });
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-flyer-ready"));
     startEventCountdown(ev);
     document.getElementById("shareEventBtn").onclick = async () => {
       try {

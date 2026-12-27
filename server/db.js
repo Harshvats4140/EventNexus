@@ -13,7 +13,8 @@ function buildPoolConfig() {
     connectionLimit: positiveInt(process.env.DB_POOL_LIMIT, 10, 100),
     queueLimit: positiveInt(process.env.DB_QUEUE_LIMIT, 100, 10000),
     enableKeepAlive: true,
-    keepAliveInitialDelay: 0
+    keepAliveInitialDelay: 0,
+    dateStrings: ["DATE"]
   };
 
   const connUrl = process.env.DATABASE_URL || process.env.MYSQL_URL;
