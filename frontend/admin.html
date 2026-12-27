@@ -20,7 +20,8 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="auth-logo">
-          <img src="eventnexus-logo-light.svg" class="brand-img-light" alt="EventNexus. Discover. Register. Experience.">
+          <img src="eventnexus-logo-light.svg" class="brand-img-light"
+            alt="EventNexus. Discover. Register. Experience.">
           <img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience.">
         </div>
         <h1 id="gateHeading">EventNexus Console</h1>
@@ -35,8 +36,10 @@
       <!-- SIGN IN PANEL -->
       <form id="adminAuthForm" data-gate-panel="login">
         <div class="form-group" style="margin-bottom:12px;">
-          <label class="form-label" for="adminEmailInput">Staff / Organizer Email <span class="form-hint">(Leave blank for Super Admin)</span></label>
-          <input type="email" id="adminEmailInput" class="input-control" placeholder="organizer@ascentcircle.io" autocomplete="username">
+          <label class="form-label" for="adminEmailInput">Staff / Organizer Email <span class="form-hint">(Leave blank
+              for Super Admin)</span></label>
+          <input type="email" id="adminEmailInput" class="input-control" placeholder="organizer@ascentcircle.io"
+            autocomplete="username">
         </div>
         <div class="form-group" style="margin-bottom:8px;">
           <label class="form-label" for="adminPassInput">Password</label>
@@ -72,30 +75,40 @@
         </div>
         <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label" for="gateSignupEmail">Organizer Email <span class="req">*</span></label>
-          <input type="email" id="gateSignupEmail" class="input-control" placeholder="you@university.edu" autocomplete="email" required>
+          <input type="email" id="gateSignupEmail" class="input-control" placeholder="you@university.edu"
+            autocomplete="email" required>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
-          <label class="form-label" for="gateSignupWorkspace">Club / Organization <span class="form-hint">(Optional)</span></label>
+          <label class="form-label" for="gateSignupWorkspace">Club / Organization <span
+              class="form-hint">(Optional)</span></label>
           <input type="text" id="gateSignupWorkspace" class="input-control" placeholder="Leave blank for Ascent Circle">
         </div>
         <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label" for="gateSignupPass">Password <span class="req">*</span></label>
           <div class="password-wrap">
-            <input type="password" id="gateSignupPass" class="input-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required>
+            <input type="password" id="gateSignupPass" class="input-control" placeholder="Minimum 8 characters"
+              minlength="8" autocomplete="new-password" required>
             <button type="button" class="password-toggle" data-toggle-pw="gateSignupPass" aria-label="Show password">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
             </button>
           </div>
           <div class="pw-strength">
-            <div class="pw-strength-bar"><div class="pw-strength-fill" id="gateStrengthFill"></div></div>
+            <div class="pw-strength-bar">
+              <div class="pw-strength-fill" id="gateStrengthFill"></div>
+            </div>
             <span class="pw-strength-label" id="gateStrengthLabel"></span>
           </div>
         </div>
         <div class="form-group" style="margin-bottom:14px;">
           <label class="form-label" for="gateSignupConfirm">Confirm Password <span class="req">*</span></label>
-          <input type="password" id="gateSignupConfirm" class="input-control" minlength="8" autocomplete="new-password" required>
+          <input type="password" id="gateSignupConfirm" class="input-control" minlength="8" autocomplete="new-password"
+            required>
         </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Account &amp; Enter Console</button>
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Account &amp; Enter
+          Console</button>
         <div id="gateSignupMsg" class="form-alert" role="alert"></div>
       </form>
 
@@ -103,7 +116,8 @@
       <div data-gate-panel="forgot" style="display:none;">
         <form id="gateForgotStep1">
           <div class="form-group" style="margin-bottom:12px;">
-            <label class="form-label" for="gateForgotEmail">Registered Organizer Email <span class="req">*</span></label>
+            <label class="form-label" for="gateForgotEmail">Registered Organizer Email <span
+                class="req">*</span></label>
             <input type="email" id="gateForgotEmail" class="input-control" placeholder="you@university.edu" required>
           </div>
           <button type="submit" class="btn btn-primary btn-full" id="gateForgotSendBtn">Send 6-Digit Reset Code</button>
@@ -111,23 +125,31 @@
 
         <div id="gateForgotDevBox" style="display:none;" class="dev-code-banner">
           <div>
-            <div style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Dev Reset Code</div>
+            <div style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Dev Reset
+              Code</div>
             <div class="dev-code-pill" id="gateForgotDevCode">------</div>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="gateForgotAutofillBtn">Auto-fill</button>
         </div>
 
-        <form id="gateForgotStep2" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+        <form id="gateForgotStep2"
+          style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
           <div class="form-group" style="margin-bottom:10px;">
             <label class="form-label" for="gateResetCode">6-Digit Verification Code <span class="req">*</span></label>
-            <input type="text" id="gateResetCode" class="input-control mono" placeholder="123456" maxlength="6" pattern="[0-9]{6}" required>
+            <input type="text" id="gateResetCode" class="input-control mono" placeholder="123456" maxlength="6"
+              pattern="[0-9]{6}" required>
           </div>
           <div class="form-group" style="margin-bottom:12px;">
             <label class="form-label" for="gateResetNewPass">New Password <span class="req">*</span></label>
             <div class="password-wrap">
-              <input type="password" id="gateResetNewPass" class="input-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required>
-              <button type="button" class="password-toggle" data-toggle-pw="gateResetNewPass" aria-label="Show password">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <input type="password" id="gateResetNewPass" class="input-control" placeholder="Minimum 8 characters"
+                minlength="8" autocomplete="new-password" required>
+              <button type="button" class="password-toggle" data-toggle-pw="gateResetNewPass"
+                aria-label="Show password">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
               </button>
             </div>
           </div>
@@ -159,7 +181,9 @@
     <aside class="admin-sidebar" id="adminSidebar">
       <div class="sidebar-brand">
         <a href="index.html" class="brand">
-          <span class="brand-lockup"><img src="eventnexus-logo-light.svg" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
+          <span class="brand-lockup"><img src="eventnexus-logo-light.svg" class="brand-img-light"
+              alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark"
+              alt="EventNexus. Discover. Register. Experience."></span>
         </a>
         <span class="brand-tag" id="staffRoleBadge">Event Ops</span>
       </div>
@@ -210,7 +234,8 @@
 
         <button type="button" class="sidebar-item organizer-only" data-admin-view="program">
           <span class="sidebar-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 6 12 12 16 14"></polyline>
             </svg>
@@ -270,11 +295,23 @@
 
         <button type="button" class="sidebar-item organizer-only" data-admin-view="enterprise">
           <span class="sidebar-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z">
+              </path>
             </svg>
             Enterprise &amp; RBAC
+          </span>
+        </button>
+        <div class="sidebar-section-label workspace-owner-only">Workspace</div>
+        <button type="button" class="sidebar-item workspace-owner-only" data-admin-view="workspace">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path><path d="M9 9v.01"></path><path d="M9 12v.01"></path><path d="M9 15v.01"></path><path d="M9 18v.01"></path>
+            </svg>
+            Workspace settings
           </span>
         </button>
       </nav>
@@ -592,7 +629,8 @@
             </div>
             <div id="checkInStatusMsg" class="form-alert" style="width:100%; margin-top:4px;" role="status"
               aria-live="polite"></div>
-            <div id="offlineSyncBar" style="width:100%; display:none; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle); font-size:12.5px;">
+            <div id="offlineSyncBar"
+              style="width:100%; display:none; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle); font-size:12.5px;">
               <span id="offlineSyncLabel" class="badge badge-warning">Offline Queue: 0 scans</span>
               <button type="button" class="btn btn-secondary btn-sm" id="syncOfflineBtn">Sync Queued Scans Now</button>
             </div>
@@ -672,9 +710,11 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title">Select Event Program</h2>
-                <div class="panel-subtitle">Manage schedule sessions and featured speakers shown on the public event page</div>
+                <div class="panel-subtitle">Manage schedule sessions and featured speakers shown on the public event
+                  page</div>
               </div>
-              <select id="programEventSelect" class="select-control" style="min-width:260px;" aria-label="Select event for program">
+              <select id="programEventSelect" class="select-control" style="min-width:260px;"
+                aria-label="Select event for program">
                 <option value="">Choose an event...</option>
               </select>
             </div>
@@ -702,7 +742,8 @@
                     </div>
                     <div class="form-group full">
                       <label class="form-label" for="sessionTitle">Session Title <span class="req">*</span></label>
-                      <input type="text" id="sessionTitle" class="input-control" placeholder="e.g. Opening Keynote: Building Scalable SaaS" required>
+                      <input type="text" id="sessionTitle" class="input-control"
+                        placeholder="e.g. Opening Keynote: Building Scalable SaaS" required>
                     </div>
                     <div class="form-group">
                       <label class="form-label" for="sessionSpeaker">Speaker</label>
@@ -710,7 +751,8 @@
                     </div>
                     <div class="form-group">
                       <label class="form-label" for="sessionTrack">Track / Stage</label>
-                      <input type="text" id="sessionTrack" class="input-control" value="Main Stage" placeholder="Main Stage">
+                      <input type="text" id="sessionTrack" class="input-control" value="Main Stage"
+                        placeholder="Main Stage">
                     </div>
                   </div>
                   <div style="margin-top:12px;">
@@ -738,7 +780,8 @@
                   <div class="form-grid">
                     <div class="form-group full">
                       <label class="form-label" for="speakerName">Speaker Name <span class="req">*</span></label>
-                      <input type="text" id="speakerName" class="input-control" placeholder="e.g. Rohan Kapoor" required>
+                      <input type="text" id="speakerName" class="input-control" placeholder="e.g. Rohan Kapoor"
+                        required>
                     </div>
                     <div class="form-group">
                       <label class="form-label" for="speakerRole">Title / Role</label>
@@ -750,7 +793,8 @@
                     </div>
                     <div class="form-group full">
                       <label class="form-label" for="speakerBio">Short Bio</label>
-                      <textarea id="speakerBio" class="textarea-control" style="min-height:66px;" placeholder="1–2 sentence speaker bio..."></textarea>
+                      <textarea id="speakerBio" class="textarea-control" style="min-height:66px;"
+                        placeholder="1–2 sentence speaker bio..."></textarea>
                     </div>
                   </div>
                   <div style="margin-top:12px;">
@@ -778,11 +822,16 @@
               <div class="panel-body">
                 <form id="tierForm" style="margin-bottom:14px;">
                   <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-                    <div class="form-group"><label class="form-label" for="tierName">Tier Name</label><input type="text" id="tierName" class="input-control" placeholder="VIP Pass" required></div>
-                    <div class="form-group"><label class="form-label" for="tierPrice">Price (INR)</label><input type="number" id="tierPrice" class="input-control mono" min="0" step="0.01" value="199" required></div>
-                    <div class="form-group"><label class="form-label" for="tierSlots">Quota</label><input type="number" id="tierSlots" class="input-control mono" min="1" placeholder="Unlimited"></div>
+                    <div class="form-group"><label class="form-label" for="tierName">Tier Name</label><input type="text"
+                        id="tierName" class="input-control" placeholder="VIP Pass" required></div>
+                    <div class="form-group"><label class="form-label" for="tierPrice">Price (INR)</label><input
+                        type="number" id="tierPrice" class="input-control mono" min="0" step="0.01" value="199"
+                        required></div>
+                    <div class="form-group"><label class="form-label" for="tierSlots">Quota</label><input type="number"
+                        id="tierSlots" class="input-control mono" min="1" placeholder="Unlimited"></div>
                   </div>
-                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Add Tier</button></div>
+                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Add Tier</button>
+                  </div>
                   <div id="tierFormMsg" class="form-alert" role="status"></div>
                 </form>
                 <div id="adminTiersList" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -799,7 +848,9 @@
               <div class="panel-body">
                 <form id="questionForm" style="margin-bottom:14px;">
                   <div class="form-grid">
-                    <div class="form-group full"><label class="form-label" for="qLabel">Question Label</label><input type="text" id="qLabel" class="input-control" placeholder="e.g. T-Shirt Size or GitHub Profile URL" required></div>
+                    <div class="form-group full"><label class="form-label" for="qLabel">Question Label</label><input
+                        type="text" id="qLabel" class="input-control"
+                        placeholder="e.g. T-Shirt Size or GitHub Profile URL" required></div>
                     <div class="form-group">
                       <label class="form-label" for="qType">Field Type</label>
                       <select id="qType" class="select-control" style="width:100%;">
@@ -809,10 +860,13 @@
                         <option value="checkbox">Yes / No Checkbox</option>
                       </select>
                     </div>
-                    <div class="form-group"><label class="form-label" for="qOptions">Options (comma-separated)</label><input type="text" id="qOptions" class="input-control" placeholder="S, M, L, XL"></div>
+                    <div class="form-group"><label class="form-label" for="qOptions">Options
+                        (comma-separated)</label><input type="text" id="qOptions" class="input-control"
+                        placeholder="S, M, L, XL"></div>
                   </div>
                   <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between;">
-                    <label style="font-size:13px; display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="qRequired"> Required field</label>
+                    <label style="font-size:13px; display:inline-flex; gap:6px; align-items:center;"><input
+                        type="checkbox" id="qRequired"> Required field</label>
                     <button type="submit" class="btn btn-primary btn-sm">Add Question</button>
                   </div>
                   <div id="questionFormMsg" class="form-alert" role="status"></div>
@@ -834,13 +888,19 @@
               <div class="panel-body">
                 <form id="pollForm" style="margin-bottom:14px;">
                   <div class="form-grid">
-                    <div class="form-group full"><label class="form-label" for="pollQuestion">Poll Question</label><input type="text" id="pollQuestion" class="input-control" placeholder="Which track are you most excited for?" required></div>
-                    <div class="form-group full"><label class="form-label" for="pollOptions">Options (comma-separated)</label><input type="text" id="pollOptions" class="input-control" placeholder="AI/ML, Cybersecurity, Web3, Cloud" required></div>
+                    <div class="form-group full"><label class="form-label" for="pollQuestion">Poll
+                        Question</label><input type="text" id="pollQuestion" class="input-control"
+                        placeholder="Which track are you most excited for?" required></div>
+                    <div class="form-group full"><label class="form-label" for="pollOptions">Options
+                        (comma-separated)</label><input type="text" id="pollOptions" class="input-control"
+                        placeholder="AI/ML, Cybersecurity, Web3, Cloud" required></div>
                   </div>
-                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Launch Live Poll</button></div>
+                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Launch Live
+                      Poll</button></div>
                   <div id="pollFormMsg" class="form-alert" role="status"></div>
                 </form>
-                <div id="adminPollsList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+                <div id="adminPollsList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+                </div>
                 <div class="divider"></div>
                 <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Audience Q&amp;A Queue</div>
                 <div id="adminQaList" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -853,10 +913,12 @@
                   <h2 class="panel-title">Hackathon Teams</h2>
                   <div class="panel-subtitle">Registered teams and invite codes for this event</div>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="programBadgesPdfBtn">Print Name Badges PDF</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="programBadgesPdfBtn">Print Name Badges
+                  PDF</button>
               </div>
               <div class="panel-body" id="adminTeamsList">
-                <p style="font-size:13px; color:var(--text-muted);">Select an event above to inspect registered teams.</p>
+                <p style="font-size:13px; color:var(--text-muted);">Select an event above to inspect registered teams.
+                </p>
               </div>
             </div>
           </div>
@@ -1123,10 +1185,17 @@
               <div class="panel-body">
                 <form id="staffForm" style="margin-bottom:16px;">
                   <div class="form-grid">
-                    <div class="form-group"><label class="form-label" for="staffName">Name</label><input type="text" id="staffName" class="input-control" placeholder="Riya Verma" required></div>
-                    <div class="form-group"><label class="form-label" for="staffEmail">Email</label><input type="email" id="staffEmail" class="input-control" placeholder="riya@ascentcircle.io" required></div>
-                    <div class="form-group"><label class="form-label" for="staffPassword">Password</label><input type="password" id="staffPassword" class="input-control" minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters" required></div>
-                    <div class="form-group"><label class="form-label" for="staffClubId">Club Workspace</label><select id="staffClubId" class="select-control" style="width:100%;" required><option value="">Select workspace</option></select></div>
+                    <div class="form-group"><label class="form-label" for="staffName">Name</label><input type="text"
+                        id="staffName" class="input-control" placeholder="Riya Verma" required></div>
+                    <div class="form-group"><label class="form-label" for="staffEmail">Email</label><input type="email"
+                        id="staffEmail" class="input-control" placeholder="riya@ascentcircle.io" required></div>
+                    <div class="form-group"><label class="form-label" for="staffPassword">Password</label><input
+                        type="password" id="staffPassword" class="input-control" minlength="12" maxlength="256"
+                        autocomplete="new-password" placeholder="At least 12 characters" required></div>
+                    <div class="form-group"><label class="form-label" for="staffClubId">Club Workspace</label><select
+                        id="staffClubId" class="select-control" style="width:100%;" required>
+                        <option value="">Select workspace</option>
+                      </select></div>
                     <div class="form-group">
                       <label class="form-label" for="staffRole">Role</label>
                       <select id="staffRole" class="select-control" style="width:100%;">
@@ -1136,12 +1205,20 @@
                       </select>
                     </div>
                   </div>
-                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Add Staff Account</button></div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Add Staff
+                      Account</button></div>
                   <div id="staffFormMsg" class="form-alert" role="status"></div>
                 </form>
                 <div class="table-responsive">
                   <table class="data-table">
-                    <thead><tr><th>Staff</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+                    <thead>
+                      <tr>
+                        <th>Staff</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
                     <tbody id="adminStaffBody"></tbody>
                   </table>
                 </div>
@@ -1158,12 +1235,19 @@
               <div class="panel-body">
                 <form id="clubForm" style="margin-bottom:16px;">
                   <div class="form-grid">
-                    <div class="form-group"><label class="form-label" for="clubName">Club Name</label><input type="text" id="clubName" class="input-control" placeholder="CyberSec Guild" required></div>
-                    <div class="form-group"><label class="form-label" for="clubSlug">Portal Slug</label><input type="text" id="clubSlug" class="input-control mono" placeholder="cybersec" required></div>
-                    <div class="form-group"><label class="form-label" for="clubTagline">Tagline</label><input type="text" id="clubTagline" class="input-control" placeholder="Hands-on security labs &amp; CTFs"></div>
-                    <div class="form-group"><label class="form-label" for="clubColor">Accent Color</label><input type="color" id="clubColor" class="input-control" value="#4f46e5" style="height:40px; padding:4px;"></div>
+                    <div class="form-group"><label class="form-label" for="clubName">Club Name</label><input type="text"
+                        id="clubName" class="input-control" placeholder="CyberSec Guild" required></div>
+                    <div class="form-group"><label class="form-label" for="clubSlug">Portal Slug</label><input
+                        type="text" id="clubSlug" class="input-control mono" placeholder="cybersec" required></div>
+                    <div class="form-group"><label class="form-label" for="clubTagline">Tagline</label><input
+                        type="text" id="clubTagline" class="input-control"
+                        placeholder="Hands-on security labs &amp; CTFs"></div>
+                    <div class="form-group"><label class="form-label" for="clubColor">Accent Color</label><input
+                        type="color" id="clubColor" class="input-control" value="#4f46e5"
+                        style="height:40px; padding:4px;"></div>
                   </div>
-                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Create Club Portal</button></div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Create Club
+                      Portal</button></div>
                   <div id="clubFormMsg" class="form-alert" role="status"></div>
                 </form>
                 <div id="adminClubsList" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -1182,7 +1266,9 @@
               <div class="panel-body">
                 <form id="webhookForm" style="margin-bottom:16px;">
                   <div class="form-grid">
-                    <div class="form-group"><label class="form-label" for="whName">Integration Name</label><input type="text" id="whName" class="input-control" placeholder="Ascent Circle Discord" required></div>
+                    <div class="form-group"><label class="form-label" for="whName">Integration Name</label><input
+                        type="text" id="whName" class="input-control" placeholder="Ascent Circle Discord" required>
+                    </div>
                     <div class="form-group">
                       <label class="form-label" for="whChannel">Channel Type</label>
                       <select id="whChannel" class="select-control" style="width:100%;">
@@ -1191,9 +1277,12 @@
                         <option value="generic">Generic JSON</option>
                       </select>
                     </div>
-                    <div class="form-group full"><label class="form-label" for="whUrl">Webhook URL</label><input type="url" id="whUrl" class="input-control" placeholder="https://discord.com/api/webhooks/..." required></div>
+                    <div class="form-group full"><label class="form-label" for="whUrl">Webhook URL</label><input
+                        type="url" id="whUrl" class="input-control" placeholder="https://discord.com/api/webhooks/..."
+                        required></div>
                   </div>
-                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Save Webhook</button></div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Save
+                      Webhook</button></div>
                   <div id="webhookFormMsg" class="form-alert" role="status"></div>
                 </form>
                 <div id="adminWebhooksList" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -1204,13 +1293,77 @@
               <div class="panel-header">
                 <div>
                   <h2 class="panel-title">Automated Reminders &amp; Post-Event Drip</h2>
-                  <div class="panel-subtitle">24h &amp; 1h reminders plus post-event certificate &amp; review links</div>
+                  <div class="panel-subtitle">24h &amp; 1h reminders plus post-event certificate &amp; review links
+                  </div>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" id="runRemindersNowBtn">Run Cycle Now</button>
               </div>
               <div class="panel-body">
-                <div id="reminderStatsBox" style="font-size:13.5px; color:var(--text-secondary);">Loading scheduler status...</div>
+                <div id="reminderStatsBox" style="font-size:13.5px; color:var(--text-secondary);">Loading scheduler
+                  status...</div>
                 <div id="reminderRunMsg" class="form-alert" role="status"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= WORKSPACE SETTINGS ================= -->
+        <section class="admin-view" id="view-workspace">
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Workspace profile</h2>
+                  <div class="panel-subtitle">Set the name and look attendees see on your public event portal.</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="workspaceForm">
+                  <div class="form-grid">
+                    <div class="form-group full">
+                      <label class="form-label" for="workspaceNameInput">Workspace name</label>
+                      <input type="text" id="workspaceNameInput" class="input-control" minlength="2" maxlength="120" required>
+                    </div>
+                    <div class="form-group full">
+                      <label class="form-label" for="workspaceTaglineInput">Public tagline <span class="form-hint">(Optional)</span></label>
+                      <input type="text" id="workspaceTaglineInput" class="input-control" maxlength="200" placeholder="What your community brings people together around">
+                    </div>
+                    <div class="form-group full">
+                      <label class="form-label" for="workspaceLogoInput">Logo image URL <span class="form-hint">(Optional, HTTPS)</span></label>
+                      <input type="url" id="workspaceLogoInput" class="input-control" maxlength="500" placeholder="https://your-site.edu/logo.png">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="workspaceColorInput">Brand accent</label>
+                      <input type="color" id="workspaceColorInput" class="input-control" value="#4f46e5" style="height:42px; padding:4px;">
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="workspaceSaveBtn">Save workspace profile</button>
+                    <span id="workspaceSaveState" style="font-size:12.5px; color:var(--text-muted);"></span>
+                  </div>
+                  <div id="workspaceFormMsg" class="form-alert" role="status"></div>
+                </form>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Your public portal</h2>
+                  <div class="panel-subtitle">Share this link so your community can discover your events.</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div class="workspace-share-box">
+                  <span class="workspace-share-label">Workspace link</span>
+                  <code id="workspacePublicUrl">Loading workspace link...</code>
+                  <button type="button" class="btn btn-secondary btn-sm" id="copyWorkspaceUrlBtn">Copy link</button>
+                  <a class="btn btn-primary btn-sm" id="openWorkspaceUrlBtn" href="#" target="_blank" rel="noopener">Open portal</a>
+                </div>
+                <div class="workspace-summary-grid">
+                  <div><span>Events published</span><strong id="workspaceEventCount">—</strong></div>
+                  <div><span>Active teammates</span><strong id="workspaceTeamCount">—</strong></div>
+                </div>
               </div>
             </div>
           </div>
@@ -1320,8 +1473,10 @@
             <div class="form-group">
               <label class="form-label" for="eventMaxTeamSize">Hackathon Team Mode</label>
               <div style="display:flex; align-items:center; gap:10px;">
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="eventTeamEnabled"> Enable Teams</label>
-                <input type="number" id="eventMaxTeamSize" class="input-control mono" min="2" max="20" value="4" style="max-width:86px;" title="Max members per team">
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox"
+                    id="eventTeamEnabled"> Enable Teams</label>
+                <input type="number" id="eventMaxTeamSize" class="input-control mono" min="2" max="20" value="4"
+                  style="max-width:86px;" title="Max members per team">
               </div>
             </div>
 
@@ -1505,7 +1660,8 @@
       <div class="modal-header">
         <h3 id="importCsvTitle">Bulk Import Attendees (CSV)</h3>
         <button type="button" class="btn-icon-sm" data-close-modal="importCsvModal" aria-label="Close">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" x2="6" y1="6" y2="18"></line>
             <line x1="6" x2="18" y1="6" y2="18"></line>
           </svg>
@@ -1522,10 +1678,12 @@
           <div class="form-group" style="margin-bottom:12px;">
             <label class="form-label" for="importCsvFile">CSV File <span class="req">*</span></label>
             <input type="file" id="importCsvFile" class="input-control" accept=".csv,text/csv" required>
-            <span class="form-hint">Columns: <code>name,email,uid,college,phone,user_type</code> (max 500 rows). Duplicates are skipped automatically; overflow enters waitlist.</span>
+            <span class="form-hint">Columns: <code>name,email,uid,college,phone,user_type</code> (max 500 rows).
+              Duplicates are skipped automatically; overflow enters waitlist.</span>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
-            <span id="importCsvPreview" style="font-size:12.5px; color:var(--text-secondary);">No file loaded yet.</span>
+            <span id="importCsvPreview" style="font-size:12.5px; color:var(--text-secondary);">No file loaded
+              yet.</span>
             <button type="button" class="btn btn-ghost btn-sm" id="downloadSampleCsvBtn">Download Sample CSV</button>
           </div>
           <div id="importCsvMsg" class="form-alert" role="status" aria-live="polite"></div>

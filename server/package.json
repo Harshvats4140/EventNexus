@@ -1,7 +1,7 @@
 {
-  "name": "event-management-backend",
-  "version": "1.0.0",
-  "description": "Backend for Event Management System",
+  "name": "eventnexus-backend",
+  "version": "2.0.0",
+  "description": "EventNexus (Powered by Ascent Circle) — Production SaaS Event Operations Backend",
   "main": "app.js",
   "engines": {
     "node": ">=20.0.0"

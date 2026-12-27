@@ -1,7 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const { PassThrough } = require("node:stream");
 
 // Load modules under test
@@ -9,6 +11,7 @@ require(path.join(__dirname, "../frontend/js/qr.js"));
 const pdfReport = require(path.join(__dirname, "../server/pdfReport.js"));
 const webhooks = require(path.join(__dirname, "../server/webhooks.js"));
 const payments = require(path.join(__dirname, "../server/payments.js"));
+const compression = require(path.join(__dirname, "../server/compression.js"));
 const { hashStaffPassword, verifyStaffPassword } = require(path.join(__dirname, "../server/enterpriseRoutes.js"));
 
 function capturePdfStream(fn) {
@@ -254,4 +257,46 @@ test("Payments: gateway config defaults to sandbox and Razorpay HMAC verificatio
     if (prevStripe === undefined) delete process.env.STRIPE_SECRET_KEY;
     else process.env.STRIPE_SECRET_KEY = prevStripe;
   }
+});
+
+test("Production Compression: compresses >=1KB JSON/CSS/HTML and skips PDFs/small payloads", () => {
+  assert.equal(compression.shouldCompress("application/json; charset=utf-8", "gzip, deflate"), true);
+  assert.equal(compression.shouldCompress("text/css", "gzip"), true);
+  assert.equal(compression.shouldCompress("application/pdf", "gzip"), false);
+  assert.equal(compression.shouldCompress("image/png", "gzip"), false);
+  assert.equal(compression.shouldCompress("application/json", ""), false);
+
+  const headers = { "content-type": "application/json" };
+  let sentPayload = null;
+  const req = { method: "GET", headers: { "accept-encoding": "gzip, br" } };
+  const res = {
+    headersSent: false,
+    getHeader: (k) => headers[String(k).toLowerCase()],
+    setHeader: (k, v) => { headers[String(k).toLowerCase()] = v; },
+    send: (body) => { sentPayload = body; return body; }
+  };
+
+  compression.gzipMiddleware(req, res, () => {});
+  const bigJson = JSON.stringify({ items: Array.from({ length: 80 }, (_, i) => ({ id: i, title: "EventNexus Summit" })) });
+  res.send(bigJson);
+
+  assert.equal(headers["content-encoding"], "gzip");
+  assert.ok(Buffer.isBuffer(sentPayload));
+  assert.ok(sentPayload.length < Buffer.byteLength(bigJson));
+  assert.equal(zlib.gunzipSync(sentPayload).toString("utf8"), bigJson);
+});
+
+test("Production Schema: database/schema.sql uses strictly lowercase table names (Linux MySQL 8 safe)", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "../database/schema.sql"), "utf8");
+  const badTables = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS\s+([A-Za-z0-9_]+)/g)]
+    .map((m) => m[1])
+    .filter((n) => n !== n.toLowerCase());
+  const badRefs = [...sql.matchAll(/REFERENCES\s+([A-Za-z0-9_]+)\s*\(/g)]
+    .map((m) => m[1])
+    .filter((n) => n !== n.toLowerCase());
+
+  assert.deepEqual(badTables, [], "All CREATE TABLE statements must be lowercase snake_case");
+  assert.deepEqual(badRefs, [], "All FOREIGN KEY REFERENCES must be lowercase snake_case");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS password_resets/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS clubs/);
 });

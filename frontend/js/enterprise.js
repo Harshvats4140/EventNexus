@@ -98,7 +98,31 @@
       const clubs = await res.json();
       if (!Array.isArray(clubs) || clubs.length === 0) return;
 
+      if (urlSlug) {
+        const matched = clubs.find((c) => c.slug.toLowerCase() === urlSlug.toLowerCase());
+        strip.classList.add("club-strip-portal");
+        strip.style.display = "block";
+        if (!matched) {
+          activeClubId = "workspace-not-found";
+          window._activeClubFilter = activeClubId;
+          strip.innerHTML = `<div class="club-portal-banner"><div><small>COMMUNITY PORTAL</small><strong>Workspace not found</strong><p>This workspace link may have changed. Browse all public events instead.</p></div><a href="/" class="btn btn-secondary btn-sm">Browse all events</a></div>`;
+          if (typeof renderPortalView === "function") renderPortalView();
+          return;
+        }
+        activeClubId = String(matched.club_id);
+        window._activeClubFilter = activeClubId;
+        if (matched.accent_color) document.documentElement.style.setProperty("--accent", matched.accent_color);
+        document.title = `${matched.name} — EventNexus`;
+        const logo = /^https:\/\//i.test(matched.logo_url || "")
+          ? `<img src="${escapeHtml(matched.logo_url)}" alt="" loading="lazy">`
+          : `<span class="club-portal-mark" aria-hidden="true">${escapeHtml(String(matched.name || "E").slice(0, 1).toUpperCase())}</span>`;
+        strip.innerHTML = `<div class="club-portal-banner"><div class="club-portal-identity">${logo}<div><small>COMMUNITY PORTAL</small><strong>${escapeHtml(matched.name)}</strong><p>${escapeHtml(matched.tagline || "Discover events from this community.")}</p></div></div><span class="club-portal-powered">Powered by <strong>EventNexus</strong></span></div>`;
+        if (typeof renderPortalView === "function") renderPortalView();
+        return;
+      }
+
       strip.style.display = "flex";
+      strip.classList.remove("club-strip-portal");
       const renderChips = () => {
         strip.innerHTML =
           `<button type="button" class="club-chip ${activeClubId === "all" ? "active" : ""}" data-club-id="all">All Ascent Circle</button>` +
@@ -124,14 +148,6 @@
         });
       };
 
-      if (urlSlug) {
-        const matched = clubs.find((c) => c.slug.toLowerCase() === urlSlug.toLowerCase());
-        if (matched) {
-          activeClubId = String(matched.club_id);
-          window._activeClubFilter = activeClubId;
-          if (matched.accent_color) document.documentElement.style.setProperty("--accent", matched.accent_color);
-        }
-      }
       renderChips();
     } catch {
       // Optional clubs strip
@@ -784,6 +800,28 @@
 
   window.loadProgramEnterpriseExtras = loadProgramEnterpriseExtras;
 
+  async function loadWorkspaceSettings() {
+    const nameInput = document.getElementById("workspaceNameInput");
+    if (!nameInput) return;
+    const res = await adminFetch("/workspace").catch(() => null);
+    if (!res?.ok) {
+      setInlineMessage("workspaceFormMsg", "Could not load this workspace. Refresh and try again.", "error");
+      return;
+    }
+    const workspace = await res.json();
+    nameInput.value = workspace.name || "";
+    document.getElementById("workspaceTaglineInput").value = workspace.tagline || "";
+    document.getElementById("workspaceLogoInput").value = workspace.logo_url || "";
+    document.getElementById("workspaceColorInput").value = /^#[0-9a-fA-F]{6}$/.test(workspace.accent_color || "") ? workspace.accent_color : "#4f46e5";
+    const publicUrl = `${window.location.origin}/c/${encodeURIComponent(workspace.slug)}`;
+    document.getElementById("workspacePublicUrl").textContent = publicUrl;
+    document.getElementById("openWorkspaceUrlBtn").href = publicUrl;
+    document.getElementById("workspaceEventCount").textContent = workspace.event_count ?? 0;
+    document.getElementById("workspaceTeamCount").textContent = workspace.team_count ?? 0;
+    const state = document.getElementById("workspaceSaveState");
+    if (state) state.textContent = `Workspace created ${new Date(workspace.created_at).toLocaleDateString()}`;
+  }
+
   async function refreshEnterpriseAdminData() {
     if (document.body.classList.contains("role-volunteer")) return;
 
@@ -901,6 +939,47 @@
   function initAdminEnterpriseBindings() {
     document.getElementById("syncOfflineBtn")?.addEventListener("click", syncOfflineQueueNow);
     updateOfflineSyncUi();
+
+    document.querySelector('[data-admin-view="workspace"]')?.addEventListener("click", loadWorkspaceSettings);
+    document.getElementById("workspaceForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const button = document.getElementById("workspaceSaveBtn");
+      button.disabled = true;
+      button.textContent = "Saving...";
+      try {
+        const res = await adminFetch("/workspace", {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: document.getElementById("workspaceNameInput").value.trim(),
+            tagline: document.getElementById("workspaceTaglineInput").value.trim(),
+            logo_url: document.getElementById("workspaceLogoInput").value.trim(),
+            accent_color: document.getElementById("workspaceColorInput").value
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          setInlineMessage("workspaceFormMsg", "Workspace profile saved. Your public portal has been updated.", "success", 4500);
+          loadWorkspaceSettings();
+        } else {
+          setInlineMessage("workspaceFormMsg", data.error || "Could not save workspace settings.", "error");
+        }
+      } catch {
+        setInlineMessage("workspaceFormMsg", "Could not reach EventNexus. Try again.", "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Save workspace profile";
+      }
+    });
+    document.getElementById("copyWorkspaceUrlBtn")?.addEventListener("click", async () => {
+      const url = document.getElementById("workspacePublicUrl")?.textContent || "";
+      if (!url || url === "Loading workspace link...") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Portal link copied", "Share it with your community.", "success");
+      } catch {
+        setInlineMessage("workspaceFormMsg", `Copy this portal link: ${url}`, "info", 7000);
+      }
+    });
 
     const progSel = document.getElementById("programEventSelect");
     progSel?.addEventListener("change", () => loadProgramEnterpriseExtras(progSel.value));

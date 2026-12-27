@@ -1592,7 +1592,8 @@ const ADMIN_VIEW_META = {
   announcements: { title: "Announcements", subtitle: "Publish live event updates and broadcast emails to confirmed attendees" },
   reports: { title: "Reports & Exports", subtitle: "Generate branded executive PDFs, per-event PDFs, and CSV datasets" },
   audit: { title: "Activity Log", subtitle: "Enterprise audit trail of console sign-ins, edits, check-ins, and payments" },
-  enterprise: { title: "Enterprise & RBAC", subtitle: "Manage staff roles, multi-club portals, Discord/Slack webhooks, and automated reminders" }
+  enterprise: { title: "Enterprise & RBAC", subtitle: "Manage staff roles, multi-club portals, Discord/Slack webhooks, and automated reminders" },
+  workspace: { title: "Workspace settings", subtitle: "Manage your public portal identity and share your community events" }
 };
 
 window.switchAdminView = function (target) {

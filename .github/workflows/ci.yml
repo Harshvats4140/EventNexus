@@ -26,20 +26,8 @@ jobs:
           npm ci
           if [ -f server/package-lock.json ]; then npm --prefix server ci; else npm --prefix server install; fi
 
-      - name: JavaScript syntax checks (backend + frontend)
-        run: |
-          for f in server/*.js frontend/js/*.js frontend/sw.js tests/*.js; do
-            echo "Checking $f"
-            node --check "$f"
-          done
-
-      - name: Validate JSON files
-        run: |
-          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
-          node -e "JSON.parse(require('fs').readFileSync('frontend/manifest.json','utf8'))"
-
-      - name: Run automated test suite
-        run: npm test
+      - name: Run production pre-flight & automated test suite
+        run: npm run verify
 
   docker-build:
     name: Verify Production Docker Image

@@ -308,13 +308,14 @@
               <input type="email" id="pSignupEmail" class="input-control" placeholder="you@university.edu" autocomplete="email" required>
             </div>
             <div class="form-group" style="margin-bottom:10px;">
-              <label class="form-label" for="pSignupWorkspace">Club / Organization <span class="form-hint">(optional)</span></label>
-              <input type="text" id="pSignupWorkspace" class="input-control" placeholder="Leave blank for Ascent Circle workspace">
+              <label class="form-label" for="pSignupWorkspace">Workspace name <span class="req">*</span></label>
+              <input type="text" id="pSignupWorkspace" class="input-control" placeholder="e.g. Northbridge Robotics Club" minlength="2" maxlength="120" autocomplete="organization" required>
+              <div class="form-hint" style="display:block; margin-top:5px;">Your events, attendees, and team access stay in this workspace.</div>
             </div>
             <div class="form-group" style="margin-bottom:10px;">
               <label class="form-label" for="pSignupPass">Password <span class="req">*</span></label>
               <div class="password-wrap">
-                <input type="password" id="pSignupPass" class="input-control" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required>
+                <input type="password" id="pSignupPass" class="input-control" placeholder="At least 12 characters" minlength="12" maxlength="256" autocomplete="new-password" required>
                 <button type="button" class="password-toggle" data-toggle-pw="pSignupPass" aria-label="Show password">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -326,9 +327,9 @@
             </div>
             <div class="form-group" style="margin-bottom:14px;">
               <label class="form-label" for="pSignupConfirm">Confirm Password <span class="req">*</span></label>
-              <input type="password" id="pSignupConfirm" class="input-control" minlength="8" autocomplete="new-password" required>
+              <input type="password" id="pSignupConfirm" class="input-control" minlength="12" maxlength="256" autocomplete="new-password" required>
             </div>
-            <button type="submit" class="btn btn-primary btn-full" id="pSignupBtn">Create Organizer Account</button>
+            <button type="submit" class="btn btn-primary btn-full" id="pSignupBtn">Create Workspace &amp; Account</button>
             <div id="pSignupMsg" class="form-alert" role="alert"></div>
           </form>
 
@@ -464,6 +465,7 @@
       setAlert("pSignupMsg", "");
       const pw = document.getElementById("pSignupPass").value;
       const cf = document.getElementById("pSignupConfirm").value;
+      if (pw.length < 12) return setAlert("pSignupMsg", "Choose a password with at least 12 characters.", "error");
       if (pw !== cf) return setAlert("pSignupMsg", "Passwords do not match.", "error");
 
       const btn = document.getElementById("pSignupBtn");
@@ -491,7 +493,7 @@
           e.target.reset();
           renderNavAccountState();
           revealManageEventButtons();
-          toast("Account created", `Welcome, ${data.name}! Open the Console to create or manage events.`, "success");
+          toast("Workspace ready", `${data.workspace_slug ? `/c/${data.workspace_slug}` : "Your workspace"} is ready. Open the Console to create your first event.`, "success");
         } else {
           setAlert("pSignupMsg", data.error || "Could not create account.", "error");
         }
@@ -768,6 +770,7 @@
       setAlert("gateSignupMsg", "");
       const pw = document.getElementById("gateSignupPass").value;
       const cf = document.getElementById("gateSignupConfirm").value;
+      if (pw.length < 12) return setAlert("gateSignupMsg", "Choose a password with at least 12 characters.", "error");
       if (pw !== cf) return setAlert("gateSignupMsg", "Passwords do not match.", "error");
 
       const btn = document.getElementById("gateSignupBtn");
@@ -794,7 +797,7 @@
           if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name);
           if (typeof unlockAdminConsole === "function") unlockAdminConsole();
           else document.getElementById("authGate")?.classList.add("hidden");
-          toast("Account ready", `Welcome to EventNexus Console, ${data.name}!`, "success");
+          toast("Workspace ready", `${data.workspace_slug ? `/c/${data.workspace_slug}` : "Your workspace"} is ready. Create your first event from the Console.`, "success");
         } else {
           setAlert("gateSignupMsg", data.error || "Could not create account.", "error");
         }

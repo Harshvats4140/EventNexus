@@ -10,6 +10,8 @@ const mailer = require("./mailer");
 const { createEnterpriseRouter, hashStaffPassword, verifyStaffPassword } = require("./enterpriseRoutes");
 const { dispatchEventWebhooks } = require("./webhooks");
 const { startReminderScheduler } = require("./scheduler");
+const { getGatewayConfig } = require("./payments");
+const { gzipMiddleware } = require("./compression");
 
 const app = express();
 const IS_PROD = process.env.NODE_ENV === "production";
@@ -36,16 +38,26 @@ app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.disable("x-powered-by");
 
 app.use((req, res, next) => {
+  const reqId = req.headers["x-request-id"] || crypto.randomBytes(6).toString("hex");
+  req.requestId = String(reqId).slice(0, 64);
+  res.setHeader("X-Request-Id", req.requestId);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   // Allow camera on same-origin for live Admin QR Check-In scanner
   res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  const connectExtra = IS_PROD ? "" : " http://localhost:* http://127.0.0.1:*";
+  res.setHeader(
+    "Content-Security-Policy",
+    `default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: http:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${connectExtra}; frame-src 'self' https://api.razorpay.com https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'self'`
+  );
   if (IS_PROD || req.secure) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
   next();
 });
+
+app.use(gzipMiddleware);
 
 // ===============================
 // CORS CONFIGURATION
@@ -88,6 +100,7 @@ app.use("/api", (req, res, next) => {
     console.log(
       JSON.stringify({
         ts: new Date().toISOString(),
+        req_id: req.requestId,
         method: req.method,
         path: req.originalUrl.split("?")[0],
         status: res.statusCode,
@@ -387,14 +400,38 @@ function validateEventPayload(body) {
 }
 
 // ===============================
-// HEALTH CHECK
+// HEALTH, LIVENESS & READINESS PROBES
 // ===============================
-app.get("/api/health", async (req, res) => {
+const apiBurstLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  message: "Rate limit exceeded. Please slow down and try again shortly."
+});
+app.use("/api", (req, res, next) => {
+  if (req.path === "/health" || req.path === "/live" || req.path === "/ready") return next();
+  return apiBurstLimiter(req, res, next);
+});
+
+app.get("/api/live", (req, res) => {
+  res.status(200).json({
+    status: "alive",
+    service: "eventnexus",
+    uptime_sec: Math.round(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
+async function handleHealthCheck(req, res) {
+  const gateway = getGatewayConfig();
   const base = {
     service: "eventnexus",
     powered_by: "Ascent Circle",
+    version: "2.0.0",
     env: process.env.NODE_ENV || "development",
+    node: process.version,
     mailer: mailer.isConfigured() ? "configured" : "disabled",
+    payments: gateway.provider,
+    memory_mb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     uptime_sec: Math.round(process.uptime()),
     timestamp: new Date().toISOString()
   };
@@ -410,7 +447,10 @@ app.get("/api/health", async (req, res) => {
       ...base
     });
   }
-});
+}
+
+app.get("/api/health", handleHealthCheck);
+app.get("/api/ready", handleHealthCheck);
 
 // ===============================
 // ADMIN & ORGANIZER AUTH ROUTES (LOGIN, SIGNUP, FORGOT/RESET, CHANGE PASSWORD)
@@ -431,7 +471,8 @@ function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
     name: payload.name,
     email: payload.email || null,
     staff_id: payload.staff_id || null,
-    club_id: payload.club_id || null
+    club_id: payload.club_id || null,
+    workspace_slug: payload.workspace_slug || null
   });
 }
 
@@ -496,41 +537,35 @@ app.post("/api/auth/signup", loginLimiter, async (req, res) => {
   if (!EMAIL_RE.test(email)) {
     return res.status(400).json({ success: false, error: "Please enter a valid email address." });
   }
-  if (password.length < 8 || password.length > 256) {
-    return res.status(400).json({ success: false, error: "Password must be at least 8 characters long." });
+  if (workspaceName.length < 2) {
+    return res.status(400).json({ success: false, error: "Enter a workspace name for your club or organization." });
+  }
+  if (password.length < 12 || password.length > 256) {
+    return res.status(400).json({ success: false, error: "Password must be between 12 and 256 characters." });
   }
 
+  let conn;
   try {
-    const [existing] = await db.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? LIMIT 1", [email]);
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+    const [existing] = await conn.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? LIMIT 1", [email]);
     if (existing.length > 0) {
+      await conn.rollback();
       return res.status(409).json({ success: false, error: "An account with this email already exists. Try signing in or resetting your password." });
     }
 
-    let clubId = null;
-    if (workspaceName) {
-      const baseSlug = workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 48) || "workspace";
-      const slug = `${baseSlug}-${crypto.randomBytes(2).toString("hex")}`;
-      const [clubRes] = await db.query(
-        "INSERT INTO clubs (slug, name, tagline, accent_color) VALUES (?, ?, ?, ?)",
-        [slug, workspaceName, `Managed by ${name}`, "#4f46e5"]
-      );
-      clubId = clubRes.insertId;
-    } else {
-      const [defaultClub] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
-      clubId = defaultClub[0]?.club_id || null;
-      if (!clubId) {
-        const [clubRes] = await db.query(
-          "INSERT INTO clubs (slug, name, tagline, accent_color) VALUES ('ascent-circle', 'Ascent Circle', 'Flagship Campus & Tech Community Events', '#4f46e5')"
-        );
-        clubId = clubRes.insertId;
-      }
-    }
-
-    const passwordHash = hashStaffPassword(password);
-    const [ins] = await db.query(
-      "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'organizer', ?, 1)",
-      [name, email, passwordHash, clubId]
+    const baseSlug = workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 40) || "workspace";
+    const workspaceSlug = `${baseSlug}-${crypto.randomBytes(8).toString("hex")}`;
+    const [clubRes] = await conn.query(
+      "INSERT INTO clubs (slug, name, tagline, accent_color) VALUES (?, ?, ?, ?)",
+      [workspaceSlug, workspaceName, `Managed by ${name}`, "#4f46e5"]
     );
+    const passwordHash = hashStaffPassword(password);
+    const [ins] = await conn.query(
+      "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'organizer', ?, 1)",
+      [name, email, passwordHash, clubRes.insertId]
+    );
+    await conn.commit();
 
     logAudit("ORGANIZER_SIGNUP", "staff", ins.insertId, `${name} (${email}) registered as organizer`, email);
     mailer.sendWelcomeOrganizer({ name, email }).catch(() => {});
@@ -538,15 +573,18 @@ app.post("/api/auth/signup", loginLimiter, async (req, res) => {
     return issueAuthResponse(
       req,
       res,
-      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubId },
+      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubRes.insertId, workspace_slug: workspaceSlug },
       rememberMe
     );
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ success: false, error: "An account with this email already exists." });
     }
     console.error("Signup error:", err);
     return res.status(500).json({ success: false, error: "Could not create account right now." });
+  } finally {
+    conn?.release();
   }
 });
 
@@ -2288,7 +2326,21 @@ let server;
 let schedulerTimer;
 let shuttingDown = false;
 
-ensureSchemaUpgrades().then(async () => {
+async function ensureSchemaWithRetry(maxAttempts = 5) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await ensureSchemaUpgrades();
+      return;
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+      const delayMs = attempt * 2000;
+      console.warn(`[startup] DB init attempt ${attempt}/${maxAttempts} failed (${err.message}). Retrying in ${delayMs}ms...`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+
+ensureSchemaWithRetry(5).then(async () => {
   // Ensure default Ascent Circle club workspace exists on fresh DBs
   try {
     await db.query(
@@ -2317,6 +2369,9 @@ ensureSchemaUpgrades().then(async () => {
   server = app.listen(PORT, HOST, () => {
     console.log(`[server] EventNexus (Powered by Ascent Circle) listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
   });
+  // Prevent 502s behind cloud load balancers (Render, AWS ALB, Nginx, Cloudflare)
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 }).catch(async (err) => {
   console.error("[server] Startup stopped because database initialization failed:", err.message);
   try {

@@ -116,6 +116,65 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     }
   });
 
+  router.get("/workspace", requireRole(["organizer"]), async (req, res) => {
+    try {
+      const [rows] = await db.query(
+        `SELECT c.club_id, c.slug, c.name, c.tagline, c.accent_color, c.logo_url, c.created_at,
+                COUNT(DISTINCT e.event_id) AS event_count,
+                COUNT(DISTINCT s.staff_id) AS team_count
+         FROM clubs c
+         LEFT JOIN events e ON e.club_id = c.club_id
+         LEFT JOIN staff_users s ON s.club_id = c.club_id AND s.active = 1
+         WHERE c.club_id = ?
+         GROUP BY c.club_id
+         LIMIT 1`,
+        [req.admin.club_id]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Workspace not found." });
+      res.json(rows[0]);
+    } catch {
+      res.status(500).json({ error: "Could not load workspace settings." });
+    }
+  });
+
+  router.patch("/workspace", requireRole(["organizer"]), async (req, res) => {
+    const name = String(req.body?.name || "").trim();
+    const tagline = String(req.body?.tagline || "").trim();
+    const accentColor = String(req.body?.accent_color || "");
+    const logoUrl = String(req.body?.logo_url || "").trim();
+    if (name.length < 2 || name.length > 120) {
+      return res.status(400).json({ success: false, error: "Workspace name must be between 2 and 120 characters." });
+    }
+    if (tagline.length > 200) {
+      return res.status(400).json({ success: false, error: "Workspace tagline must be 200 characters or fewer." });
+    }
+    if (!/^#[0-9a-fA-F]{6}$/.test(accentColor)) {
+      return res.status(400).json({ success: false, error: "Choose a valid six-digit accent color." });
+    }
+    if (logoUrl) {
+      try {
+        const parsedLogoUrl = new URL(logoUrl);
+        if (logoUrl.length > 500 || parsedLogoUrl.protocol !== "https:" || parsedLogoUrl.username || parsedLogoUrl.password) throw new Error("invalid");
+      } catch {
+        return res.status(400).json({ success: false, error: "Workspace logos must use a valid HTTPS image URL." });
+      }
+    }
+    try {
+      const [result] = await db.query(
+        "UPDATE clubs SET name = ?, tagline = ?, accent_color = ?, logo_url = ? WHERE club_id = ?",
+        [name, tagline || null, accentColor, logoUrl || null, req.admin.club_id]
+      );
+      if (result.affectedRows === 0) {
+        const [rows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [req.admin.club_id]);
+        if (rows.length === 0) return res.status(404).json({ success: false, error: "Workspace not found." });
+      }
+      logAudit("WORKSPACE_UPDATED", "club", req.admin.club_id, `Updated workspace profile for "${name}"`, req.admin.name);
+      res.json({ success: true, name, tagline: tagline || null, accent_color: accentColor, logo_url: logoUrl || null });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not save workspace settings." });
+    }
+  });
+
   // =========================================================================
   // 2. MULTI-USER RBAC STAFF MANAGEMENT (SUPER ADMIN ONLY)
   // =========================================================================
