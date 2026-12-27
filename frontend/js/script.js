@@ -828,6 +828,21 @@ function initPassLookupModal() {
     });
   }
 
+  // Auto-open Find My Pass when arriving via direct certificate/pass share link (?openPass=1)
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("openPass") === "1" || window.location.hash === "#find-pass") {
+      openModal("passLookupModal");
+      const prefill = params.get("code");
+      if (prefill && input) {
+        input.value = prefill.trim().toUpperCase();
+        setTimeout(() => runLookup(input.value), 120);
+      } else {
+        setTimeout(() => input && input.focus(), 100);
+      }
+    }
+  } catch {}
+
   async function runLookup(q) {
     if (!/^EVR-[A-F0-9]{20}$/i.test(q)) {
       showToast("Pass code required", "Enter the private code from your registration email or QR pass.", "info");
@@ -864,7 +879,13 @@ function initPassLookupModal() {
                     : Number(p.checked_in) === 1
                     ? `<span class="badge badge-success">Checked In</span>`
                     : `<span class="badge badge-accent">Confirmed</span>`;
-                const feeNote = Number(p.fee_amount || 0) > 0 ? ` • ${formatFee(p.fee_amount)} (${p.payment_status})` : "";
+                const feeAmount = Number(p.fee_amount || 0);
+                const paymentLabel = feeAmount <= 0 || p.payment_status === "not_required"
+                  ? "No payment required"
+                  : p.payment_status === "paid"
+                    ? `Paid - ${formatFee(feeAmount)}`
+                    : `Payment due - ${formatFee(feeAmount)}`;
+                const eventDescription = String(p.description || "").trim() || "The organizer has not added event details yet.";
 
                 return `
                   <div class="pass-mini-card">
@@ -878,8 +899,16 @@ function initPassLookupModal() {
                         ${formatDateLong(p.event_date, p.event_time)} • ${escapeHtml(p.location)}
                       </div>
                       <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">
-                          ${escapeHtml(p.name)}${escapeHtml(feeNote)}
+                          Registered for ${escapeHtml(p.name)}
                       </div>
+                      <details class="pass-event-details">
+                        <summary>Event details</summary>
+                        <div class="pass-event-details-grid">
+                          <div><span>Category</span><strong>${escapeHtml(p.category || "Event")}</strong></div>
+                          <div><span>Payment</span><strong>${escapeHtml(paymentLabel)}</strong></div>
+                        </div>
+                        <p class="pass-event-description">${escapeHtml(eventDescription)}</p>
+                      </details>
                       ${p.status !== "waitlisted" && Number(p.certificate_released) !== 1 ? `<div class="pass-certificate-status" style="margin:-4px 0 10px;">The organizer has not released certificates yet. Check back later.</div>` : ""}
                       <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         ${
@@ -2925,7 +2954,7 @@ function syncCertificateEventSelect() {
   const selected = adminState.events.find((event) => String(event.event_id) === current) || adminState.events[0];
   select.value = selected ? String(selected.event_id) : "";
   const disabled = !selected;
-  ["saveCertificateSettingsBtn", "releaseCertificatesBtn", "hideCertificatesBtn", "downloadParticipantIdCardsBtn"]
+  ["saveCertificateSettingsBtn", "releaseCertificatesBtn", "hideCertificatesBtn", "downloadParticipantIdCardsBtn", "previewCertificatePdfBtn"]
     .forEach((id) => { const button = document.getElementById(id); if (button) button.disabled = disabled; });
   if (selected && select.dataset.loadedEventId !== String(selected.event_id)) {
     loadCertificateSettings(selected.event_id);
@@ -2933,6 +2962,51 @@ function syncCertificateEventSelect() {
     const status = document.getElementById("certificateReleaseStatus");
     if (status) { status.textContent = "No events"; status.className = "badge badge-neutral"; }
   }
+  updateCertificateLivePreview();
+}
+
+function setCertificateTemplateSelection(templateName, updateColor = false) {
+  const clean = ["classic", "modern", "executive", "gold"].includes(String(templateName || "").toLowerCase())
+    ? String(templateName).toLowerCase()
+    : "classic";
+  const hidden = document.getElementById("certificateTemplateInput");
+  if (hidden) hidden.value = clean;
+  document.querySelectorAll("[data-cert-template]").forEach((btn) => {
+    const isMatch = btn.dataset.certTemplate === clean;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-pressed", String(isMatch));
+    if (isMatch && updateColor && btn.dataset.defaultAccent) {
+      const colorInput = document.getElementById("certificateAccentColorInput");
+      if (colorInput) colorInput.value = btn.dataset.defaultAccent;
+    }
+  });
+  updateCertificateLivePreview();
+}
+
+function updateCertificateLivePreview() {
+  const preview = document.getElementById("certificateLivePreview");
+  if (!preview) return;
+  const cfg = readCertificateSettingsForm();
+  preview.className = `cert-live-preview tpl-${cfg.template || "classic"}`;
+  preview.style.setProperty("--cert-accent", /^#[0-9a-f]{6}$/i.test(cfg.accentColor) ? cfg.accentColor : "#4f46e5");
+
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  const titleStr = (cfg.title || "Certificate of Participation").trim();
+  setText("certPvTitle", cfg.template === "modern" ? titleStr : titleStr.toUpperCase());
+  setText("certPvIntro", (cfg.intro || "This certificate is proudly presented to").trim());
+  setText("certPvRecognition", (cfg.recognition || "for actively participating in").trim());
+  setText("certPvSigner", (cfg.signatoryName || "Event Organizing Committee").trim());
+  setText("certPvSignerTitle", (cfg.signatoryTitle || "EventNexus - Powered by Ascent Circle").trim());
+
+  const selectedId = Number(document.getElementById("certificateEventSelect")?.value || 0);
+  const ev = adminState.events.find((e) => Number(e.event_id) === selectedId);
+  setText("certPvEvent", ev ? ev.event_name : "Your Event Name");
+  setText(
+    "certPvMeta",
+    ev
+      ? `Held on ${formatDateShort(ev.event_date)} at ${ev.location || "Campus Venue"}${ev.category ? ` • ${ev.category}` : ""}`
+      : "Held on Upcoming Date at Campus Venue"
+  );
 }
 
 function setCertificateReleaseUi(released) {
@@ -2957,6 +3031,7 @@ async function loadCertificateSettings(eventId) {
     const data = await response.json();
     if (!response.ok || Number(select.value) !== id) throw new Error(data.error || "Could not load certificate details.");
     const settings = data.settings || {};
+    setCertificateTemplateSelection(settings.template || "classic", false);
     document.getElementById("certificateTitleInput").value = settings.title || "Certificate of Participation";
     document.getElementById("certificateIntroInput").value = settings.intro || "This certificate is proudly presented to";
     document.getElementById("certificateRecognitionInput").value = settings.recognition || "for actively participating in";
@@ -2965,6 +3040,7 @@ async function loadCertificateSettings(eventId) {
     document.getElementById("certificateAccentColorInput").value = /^#[0-9a-f]{6}$/i.test(settings.accentColor || "") ? settings.accentColor : "#4f46e5";
     select.dataset.loadedEventId = String(id);
     setCertificateReleaseUi(Boolean(data.released));
+    updateCertificateLivePreview();
   } catch (error) {
     if (Number(select.value) === id) setInlineMessage("certificateManagerMessage", error.message || "Could not load certificate details.", "error");
   }
@@ -2972,6 +3048,7 @@ async function loadCertificateSettings(eventId) {
 
 function readCertificateSettingsForm() {
   return {
+    template: document.getElementById("certificateTemplateInput")?.value || "classic",
     title: document.getElementById("certificateTitleInput").value,
     intro: document.getElementById("certificateIntroInput").value,
     recognition: document.getElementById("certificateRecognitionInput").value,
@@ -2983,7 +3060,81 @@ function readCertificateSettingsForm() {
 
 function bindCertificateManager() {
   const select = document.getElementById("certificateEventSelect");
-  select?.addEventListener("change", () => loadCertificateSettings(select.value));
+  select?.addEventListener("change", () => {
+    loadCertificateSettings(select.value);
+    updateCertificateLivePreview();
+  });
+
+  // Template selector cards
+  document.querySelectorAll("[data-cert-template]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setCertificateTemplateSelection(btn.dataset.certTemplate, true);
+    });
+  });
+
+  // Live preview updates on every keystroke or color change
+  [
+    "certificateTitleInput",
+    "certificateIntroInput",
+    "certificateRecognitionInput",
+    "certificateSignerInput",
+    "certificateSignerTitleInput",
+    "certificateAccentColorInput"
+  ].forEach((inputId) => {
+    const el = document.getElementById(inputId);
+    el?.addEventListener("input", updateCertificateLivePreview);
+    el?.addEventListener("change", updateCertificateLivePreview);
+  });
+  updateCertificateLivePreview();
+
+  // Real Sample PDF Preview using live draft design
+  document.getElementById("previewCertificatePdfBtn")?.addEventListener("click", async (event) => {
+    const id = Number(select?.value);
+    if (!id) return;
+    const button = event.currentTarget;
+    const orig = button.textContent;
+    button.disabled = true;
+    button.textContent = "Generating PDF...";
+    try {
+      const res = await adminFetch(`/events/${id}/certificate-preview-pdf`, {
+        method: "POST",
+        body: JSON.stringify(readCertificateSettingsForm())
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Could not generate sample PDF.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const popup = window.open(url, "_blank");
+      if (!popup) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `eventnexus-certificate-preview-${id}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      setInlineMessage("certificateManagerMessage", error.message || "Could not preview sample PDF.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = orig;
+    }
+  });
+
+  // Copy direct participant certificate download link
+  document.getElementById("copyParticipantCertLinkBtn")?.addEventListener("click", async () => {
+    const baseOrigin = (window.EVENTNEXUS_PUBLIC_ORIGIN || window.location.origin).replace(/\/$/, "");
+    const shareUrl = `${baseOrigin}/index.html?openPass=1`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast("Link copied", "Share this link so participants go straight to Find My Pass to download their certificate.", "success");
+    } catch {
+      showToast("Participant download link", shareUrl, "info");
+    }
+  });
   document.getElementById("saveCertificateSettingsBtn")?.addEventListener("click", async (event) => {
     const id = Number(select?.value);
     if (!id) return;

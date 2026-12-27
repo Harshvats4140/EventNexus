@@ -1,7 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const dns = require("node:dns").promises;
-const { streamBadgesPdf, streamInvoicePdf } = require("./pdfReport");
+const { streamBadgesPdf, streamInvoicePdf, streamParticipantIdCardsPdf, streamCertificatePdf } = require("./pdfReport");
 const { isSafeWebhookUrl, sendSingleWebhook, dispatchEventWebhooks } = require("./webhooks");
 const payments = require("./payments");
 const { runReminderCycle } = require("./scheduler");
@@ -19,6 +19,36 @@ function verifyStaffPassword(password, storedHash) {
   const cand = crypto.scryptSync(String(password), salt, 32);
   const exp = Buffer.from(keyHex, "hex");
   return cand.length === exp.length && crypto.timingSafeEqual(cand, exp);
+}
+
+const CERTIFICATE_TEMPLATES = new Set(["classic", "modern", "executive", "gold"]);
+const DEFAULT_CERTIFICATE_CONFIG = Object.freeze({
+  template: "classic",
+  title: "Certificate of Participation",
+  intro: "This certificate is proudly presented to",
+  recognition: "for actively participating in",
+  signatoryName: "Event Organizing Committee",
+  signatoryTitle: "EventNexus - Powered by Ascent Circle",
+  accentColor: "#4f46e5"
+});
+
+function sanitizeCertificateConfig(input = {}) {
+  const text = (value, fallback, maxLength) => {
+    const clean = String(value ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
+    return clean || fallback;
+  };
+  const rawTemplate = String(input.template || "").trim().toLowerCase();
+  return {
+    template: CERTIFICATE_TEMPLATES.has(rawTemplate) ? rawTemplate : DEFAULT_CERTIFICATE_CONFIG.template,
+    title: text(input.title, DEFAULT_CERTIFICATE_CONFIG.title, 80),
+    intro: text(input.intro, DEFAULT_CERTIFICATE_CONFIG.intro, 120),
+    recognition: text(input.recognition, DEFAULT_CERTIFICATE_CONFIG.recognition, 120),
+    signatoryName: text(input.signatoryName, DEFAULT_CERTIFICATE_CONFIG.signatoryName, 80),
+    signatoryTitle: text(input.signatoryTitle, DEFAULT_CERTIFICATE_CONFIG.signatoryTitle, 80),
+    accentColor: /^#[0-9a-f]{6}$/i.test(String(input.accentColor || ""))
+      ? String(input.accentColor)
+      : DEFAULT_CERTIFICATE_CONFIG.accentColor
+  };
 }
 
 function getPublicBaseUrl(req) {
@@ -1347,6 +1377,146 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
     } catch (err) {
       console.error("Badges PDF error:", err);
       res.status(500).json({ error: "Failed to generate badges PDF." });
+    }
+  });
+
+  // =========================================================================
+  // EVENT CERTIFICATE DESIGN AND RELEASE
+  // =========================================================================
+  router.get("/events/:id/certificate-settings", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
+    try {
+      const [rows] = await db.query(
+        "SELECT certificate_released, certificate_config_json FROM events WHERE event_id = ? LIMIT 1",
+        [eventId]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Event not found." });
+      let saved = {};
+      try { saved = JSON.parse(rows[0].certificate_config_json || "{}"); } catch {}
+      res.json({
+        released: Number(rows[0].certificate_released) === 1,
+        settings: sanitizeCertificateConfig(saved)
+      });
+    } catch (err) {
+      console.error("Certificate settings load error:", err);
+      res.status(500).json({ error: "Could not load certificate settings." });
+    }
+  });
+
+  router.put("/events/:id/certificate-settings", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
+    const settings = sanitizeCertificateConfig(req.body || {});
+    try {
+      const [result] = await db.query(
+        "UPDATE events SET certificate_config_json = ? WHERE event_id = ?",
+        [JSON.stringify(settings), eventId]
+      );
+      if (result.affectedRows === 0) {
+        const [exists] = await db.query("SELECT event_id FROM events WHERE event_id = ? LIMIT 1", [eventId]);
+        if (exists.length === 0) return res.status(404).json({ success: false, error: "Event not found." });
+      }
+      logAudit("CERTIFICATE_DESIGN_SAVED", "event", eventId, "Updated the event certificate design", req.admin.name);
+      res.json({ success: true, settings });
+    } catch (err) {
+      console.error("Certificate settings save error:", err);
+      res.status(500).json({ success: false, error: "Could not save the certificate design." });
+    }
+  });
+
+  router.post("/events/:id/certificates/release", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
+    const settings = sanitizeCertificateConfig(req.body || {});
+    try {
+      const [result] = await db.query(
+        "UPDATE events SET certificate_config_json = ?, certificate_released = 1, certificate_released_at = NOW() WHERE event_id = ?",
+        [JSON.stringify(settings), eventId]
+      );
+      if (result.affectedRows === 0) {
+        const [exists] = await db.query("SELECT event_id FROM events WHERE event_id = ? LIMIT 1", [eventId]);
+        if (exists.length === 0) return res.status(404).json({ success: false, error: "Event not found." });
+      }
+      logAudit("CERTIFICATES_RELEASED", "event", eventId, "Released certificates to confirmed participants", req.admin.name);
+      res.json({ success: true, released: true, settings });
+    } catch (err) {
+      console.error("Certificate release error:", err);
+      res.status(500).json({ success: false, error: "Could not release certificates." });
+    }
+  });
+
+  router.post("/events/:id/certificate-preview-pdf", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
+    try {
+      const [rows] = await db.query(
+        "SELECT event_id, event_name, event_date, location, category, certificate_config_json FROM events WHERE event_id = ? LIMIT 1",
+        [eventId]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Event not found." });
+      const ev = rows[0];
+      const draftSettings = sanitizeCertificateConfig(req.body || {});
+      streamCertificatePdf(res, {
+        attendee: {
+          name: "Aarav Sharma",
+          college: "Ascent Circle Community",
+          uid: "SAMPLE-2026"
+        },
+        event: {
+          ...ev,
+          certificate_config_json: JSON.stringify(draftSettings)
+        },
+        registration: {
+          reg_id: 1,
+          pass_code: "EVR-SAMPLE2026PREVIEW",
+          checked_in: 1
+        }
+      });
+    } catch (err) {
+      console.error("Certificate preview PDF error:", err);
+      res.status(500).json({ error: "Could not generate sample certificate PDF." });
+    }
+  });
+
+  router.post("/events/:id/certificates/hide", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
+    try {
+      const [result] = await db.query(
+        "UPDATE events SET certificate_released = 0, certificate_released_at = NULL WHERE event_id = ?",
+        [eventId]
+      );
+      if (result.affectedRows === 0) {
+        const [exists] = await db.query("SELECT event_id FROM events WHERE event_id = ? LIMIT 1", [eventId]);
+        if (exists.length === 0) return res.status(404).json({ success: false, error: "Event not found." });
+      }
+      logAudit("CERTIFICATES_HIDDEN", "event", eventId, "Made event certificates unavailable to participants", req.admin.name);
+      res.json({ success: true, released: false });
+    } catch (err) {
+      console.error("Certificate hide error:", err);
+      res.status(500).json({ success: false, error: "Could not hide certificates." });
+    }
+  });
+
+  router.get("/events/:id/participant-id-cards-pdf", eventAdmin((req) => req.params.id), async (req, res) => {
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
+    try {
+      const [events] = await db.query("SELECT event_id, event_name FROM events WHERE event_id = ? LIMIT 1", [eventId]);
+      if (events.length === 0) return res.status(404).json({ error: "Event not found." });
+      const [registrations] = await db.query(
+        `SELECT r.reg_id, r.pass_code, COALESCE(r.status, 'confirmed') AS status,
+                u.name, u.uid, u.college, u.user_type
+         FROM registrations r JOIN users u ON r.user_id = u.user_id
+         WHERE r.event_id = ?
+         ORDER BY u.name ASC`,
+        [eventId]
+      );
+      streamParticipantIdCardsPdf(res, { event: events[0], registrations });
+    } catch (err) {
+      console.error("Participant ID card PDF error:", err);
+      res.status(500).json({ error: "Could not create participant ID cards." });
     }
   });
 

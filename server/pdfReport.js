@@ -14,7 +14,9 @@ const COLORS = {
 
 const PAGE_MARGIN = 44;
 const PAGE_FOOTER_GAP = 76;
+const CERTIFICATE_TEMPLATES = new Set(["classic", "modern", "executive", "gold"]);
 const DEFAULT_CERTIFICATE_CONFIG = {
+  template: "classic",
   title: "Certificate of Participation",
   intro: "This certificate is proudly presented to",
   recognition: "for actively participating in",
@@ -33,10 +35,12 @@ function readCertificateConfig(raw) {
     const text = String(input ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength);
     return text || fallback;
   };
+  const rawTemplate = String(config.template || "").trim().toLowerCase();
   const accentColor = /^#[0-9a-f]{6}$/i.test(String(config.accentColor || ""))
     ? String(config.accentColor)
     : DEFAULT_CERTIFICATE_CONFIG.accentColor;
   return {
+    template: CERTIFICATE_TEMPLATES.has(rawTemplate) ? rawTemplate : DEFAULT_CERTIFICATE_CONFIG.template,
     title: cleanText(config.title, DEFAULT_CERTIFICATE_CONFIG.title, 80),
     intro: cleanText(config.intro, DEFAULT_CERTIFICATE_CONFIG.intro, 120),
     recognition: cleanText(config.recognition, DEFAULT_CERTIFICATE_CONFIG.recognition, 120),
@@ -509,16 +513,230 @@ function streamCertificatePdf(res, { attendee, event, registration }) {
 
   const W = doc.page.width;
   const H = doc.page.height;
+  const tpl = config.template || "classic";
+  const accent = config.accentColor || COLORS.accent;
+  const verifiedText = Number(registration.checked_in) === 1 ? "VERIFIED ATTENDANCE" : "CONFIRMED PARTICIPANT";
+  const passCodeStr = String(registration.pass_code || `EVR-${registration.reg_id}`);
+  const eventMetaLine = `Held on ${fmtDate(event.event_date)} at ${event.location || "Campus Venue"}${event.category ? ` - ${event.category}` : ""}`;
 
-  // Crisp certificate frame with branded, organizer-selected accent color.
+  if (tpl === "modern") {
+    // TEMPLATE 2: Modern Minimal — crisp left accent pillar, clean left-aligned editorial layout
+    doc.rect(0, 0, W, H).fill("#ffffff");
+    doc.rect(0, 0, 26, H).fill(accent);
+    doc.rect(26, 0, 4, H).fill("#e2e8f0");
+    doc.lineWidth(1).strokeColor("#e2e8f0").rect(42, 24, W - 66, H - 48).stroke();
+
+    const lx = 76;
+    const lw = W - 132;
+    drawSingleLine(doc, "EVENTNEXUS  |  POWERED BY ASCENT CIRCLE", lx, 54, lw, {
+      font: "Helvetica-Bold", fontSize: 10, minFontSize: 8.5, color: accent
+    });
+    drawSingleLine(doc, config.title, lx, 82, lw, {
+      font: "Helvetica-Bold", fontSize: 32, minFontSize: 18, color: "#0f172a"
+    });
+    doc.rect(lx, 126, 92, 3.5).fill(accent);
+
+    drawSingleLine(doc, config.intro, lx, 154, lw, {
+      font: "Helvetica", fontSize: 13, minFontSize: 9.5, color: "#64748b"
+    });
+    drawSingleLine(doc, attendee.name || "Participant", lx, 184, lw, {
+      font: "Helvetica-Bold", fontSize: 32, minFontSize: 18, color: "#0f172a"
+    });
+    if (attendee.college) {
+      drawSingleLine(doc, `${attendee.college}${attendee.uid ? `  |  ID: ${attendee.uid}` : ""}`, lx, 228, lw, {
+        font: "Helvetica", fontSize: 12, minFontSize: 8.5, color: "#64748b"
+      });
+    }
+    drawSingleLine(doc, config.recognition, lx, 268, lw, {
+      font: "Helvetica", fontSize: 13, minFontSize: 9.5, color: "#334155"
+    });
+    drawSingleLine(doc, event.event_name || "Event", lx, 294, lw, {
+      font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent
+    });
+    drawSingleLine(doc, eventMetaLine, lx, 330, lw, {
+      font: "Helvetica", fontSize: 11.5, minFontSize: 8.5, color: "#475569"
+    });
+
+    doc.roundedRect(lx, 368, 196, 24, 12).fill("#ecfdf5");
+    drawSingleLine(doc, verifiedText, lx, 375.5, 196, {
+      font: "Helvetica-Bold", fontSize: 9.5, minFontSize: 8, color: "#059669", align: "center"
+    });
+
+    const sigY = H - 114;
+    doc.moveTo(lx, sigY).lineTo(lx + 210, sigY).strokeColor("#cbd5e1").lineWidth(1).stroke();
+    drawSingleLine(doc, config.signatoryName, lx, sigY + 8, 210, {
+      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a"
+    });
+    drawSingleLine(doc, config.signatoryTitle, lx, sigY + 24, 210, {
+      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#64748b"
+    });
+
+    const rx = W - 278;
+    doc.moveTo(rx, sigY).lineTo(rx + 210, sigY).strokeColor("#cbd5e1").lineWidth(1).stroke();
+    drawSingleLine(doc, passCodeStr, rx, sigY - 16, 210, {
+      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#0f172a", align: "right"
+    });
+    drawSingleLine(doc, "Verification Code", rx, sigY + 8, 210, {
+      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#0f172a", align: "right"
+    });
+    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, rx, sigY + 24, 210, {
+      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#64748b", align: "right"
+    });
+
+    doc.end();
+    return;
+  }
+
+  if (tpl === "executive") {
+    // TEMPLATE 3: Midnight Executive — deep obsidian prestige card with luminous accent trim
+    doc.rect(0, 0, W, H).fill("#0f172a");
+    doc.lineWidth(2).strokeColor(accent).rect(24, 24, W - 48, H - 48).stroke();
+    doc.lineWidth(0.75).strokeColor("#334155").rect(34, 34, W - 68, H - 68).stroke();
+    doc.rect(34, 34, W - 68, 8).fill(accent);
+
+    drawSingleLine(doc, "EVENTNEXUS", 0, 66, W, {
+      font: "Helvetica-Bold", fontSize: 13, minFontSize: 11, color: accent, align: "center"
+    });
+    drawSingleLine(doc, "POWERED BY ASCENT CIRCLE", 0, 84, W, {
+      font: "Helvetica-Bold", fontSize: 8.5, minFontSize: 7.5, color: "#94a3b8", align: "center"
+    });
+    drawSingleLine(doc, config.title.toUpperCase(), 60, 110, W - 120, {
+      font: "Helvetica-Bold", fontSize: 33, minFontSize: 18, color: "#ffffff", align: "center"
+    });
+    doc.rect(W / 2 - 90, 154, 180, 2.5).fill(accent);
+
+    drawSingleLine(doc, config.intro, 70, 178, W - 140, {
+      font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#cbd5e1", align: "center"
+    });
+    drawSingleLine(doc, attendee.name || "Participant", 60, 206, W - 120, {
+      font: "Helvetica-Bold", fontSize: 31, minFontSize: 17, color: "#ffffff", align: "center"
+    });
+    if (attendee.college) {
+      drawSingleLine(doc, `${attendee.college}${attendee.uid ? ` - ID: ${attendee.uid}` : ""}`, 60, 248, W - 120, {
+        font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#94a3b8", align: "center"
+      });
+    }
+    drawSingleLine(doc, config.recognition, 70, 282, W - 140, {
+      font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#cbd5e1", align: "center"
+    });
+    drawSingleLine(doc, event.event_name || "Event", 64, 308, W - 128, {
+      font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent, align: "center"
+    });
+    drawSingleLine(doc, eventMetaLine, 64, 344, W - 128, {
+      font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#94a3b8", align: "center"
+    });
+
+    const pillW = 196;
+    doc.roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).fill("#1e293b");
+    doc.lineWidth(1).strokeColor(accent).roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).stroke();
+    drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 389.5, pillW, {
+      font: "Helvetica-Bold", fontSize: 9.5, minFontSize: 8, color: "#34d399", align: "center"
+    });
+
+    const sigY = H - 118;
+    doc.moveTo(96, sigY).lineTo(286, sigY).strokeColor("#475569").lineWidth(1).stroke();
+    drawSingleLine(doc, config.signatoryName, 96, sigY + 8, 190, {
+      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#f8fafc", align: "center"
+    });
+    drawSingleLine(doc, config.signatoryTitle, 96, sigY + 24, 190, {
+      font: "Helvetica", fontSize: 9.5, minFontSize: 7, color: "#94a3b8", align: "center"
+    });
+
+    doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor("#475569").lineWidth(1).stroke();
+    drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
+      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#f8fafc", align: "center"
+    });
+    drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
+      font: "Helvetica-Bold", fontSize: 11, minFontSize: 8, color: "#f8fafc", align: "center"
+    });
+    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, W - 296, sigY + 24, 210, {
+      font: "Helvetica", fontSize: 9.5, minFontSize: 7.5, color: "#94a3b8", align: "center"
+    });
+
+    doc.end();
+    return;
+  }
+
+  if (tpl === "gold") {
+    // TEMPLATE 4: Summit Honor — warm ivory parchment, gold prestige border, formal serif typography
+    const goldPrimary = "#b45309";
+    const goldSoft = "#d97706";
+    doc.rect(0, 0, W, H).fill("#fffdf7");
+    doc.lineWidth(5).strokeColor(goldPrimary).rect(22, 22, W - 44, H - 44).stroke();
+    doc.lineWidth(1.2).strokeColor(goldSoft).rect(32, 32, W - 64, H - 64).stroke();
+    // Decorative corner squares
+    [[22, 22], [W - 38, 22], [22, H - 38], [W - 38, H - 38]].forEach(([cx, cy]) => {
+      doc.rect(cx, cy, 16, 16).fill(goldPrimary);
+    });
+
+    drawSingleLine(doc, "EVENTNEXUS  •  ASCENT CIRCLE", 0, 62, W, {
+      font: "Times-Bold", fontSize: 12, minFontSize: 10, color: goldPrimary, align: "center"
+    });
+    drawSingleLine(doc, config.title.toUpperCase(), 60, 94, W - 120, {
+      font: "Times-Bold", fontSize: 34, minFontSize: 19, color: "#1c1917", align: "center"
+    });
+    doc.rect(W / 2 - 110, 140, 220, 2).fill(goldSoft);
+
+    drawSingleLine(doc, config.intro, 70, 166, W - 140, {
+      font: "Times-Italic", fontSize: 15, minFontSize: 10, color: "#57534e", align: "center"
+    });
+    drawSingleLine(doc, attendee.name || "Participant", 60, 198, W - 120, {
+      font: "Times-Bold", fontSize: 33, minFontSize: 18, color: "#1c1917", align: "center"
+    });
+    if (attendee.college) {
+      drawSingleLine(doc, `${attendee.college}${attendee.uid ? ` - ID: ${attendee.uid}` : ""}`, 60, 242, W - 120, {
+        font: "Times-Roman", fontSize: 13, minFontSize: 9, color: "#78716c", align: "center"
+      });
+    }
+    drawSingleLine(doc, config.recognition, 70, 276, W - 140, {
+      font: "Times-Italic", fontSize: 15, minFontSize: 10, color: "#44403c", align: "center"
+    });
+    drawSingleLine(doc, event.event_name || "Event", 64, 306, W - 128, {
+      font: "Times-Bold", fontSize: 23, minFontSize: 14, color: accent, align: "center"
+    });
+    drawSingleLine(doc, eventMetaLine, 64, 342, W - 128, {
+      font: "Times-Roman", fontSize: 12.5, minFontSize: 8.5, color: "#57534e", align: "center"
+    });
+
+    const pillW = 200;
+    doc.roundedRect(W / 2 - pillW / 2, 380, pillW, 24, 12).fill("#fef3c7");
+    drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 387.5, pillW, {
+      font: "Helvetica-Bold", fontSize: 9.2, minFontSize: 8, color: goldPrimary, align: "center"
+    });
+
+    const sigY = H - 116;
+    doc.moveTo(96, sigY).lineTo(286, sigY).strokeColor(goldSoft).lineWidth(1).stroke();
+    drawSingleLine(doc, config.signatoryName, 96, sigY + 8, 190, {
+      font: "Times-Bold", fontSize: 12, minFontSize: 8.5, color: "#1c1917", align: "center"
+    });
+    drawSingleLine(doc, config.signatoryTitle, 96, sigY + 24, 190, {
+      font: "Times-Roman", fontSize: 10, minFontSize: 7.5, color: "#78716c", align: "center"
+    });
+
+    doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor(goldSoft).lineWidth(1).stroke();
+    drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
+      font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#1c1917", align: "center"
+    });
+    drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
+      font: "Times-Bold", fontSize: 12, minFontSize: 8.5, color: "#1c1917", align: "center"
+    });
+    drawSingleLine(doc, `Issued ${fmtDate(new Date())}`, W - 296, sigY + 24, 210, {
+      font: "Times-Roman", fontSize: 10, minFontSize: 7.5, color: "#78716c", align: "center"
+    });
+
+    doc.end();
+    return;
+  }
+
+  // TEMPLATE 1 (Default): Royal Classic — crisp frame with branded accent color
   doc.rect(0, 0, W, H).fill("#fafafe");
   doc.lineWidth(6).strokeColor("#1e1b4b").rect(24, 24, W - 48, H - 48).stroke();
-  doc.lineWidth(1.5).strokeColor(config.accentColor).rect(34, 34, W - 68, H - 68).stroke();
+  doc.lineWidth(1.5).strokeColor(accent).rect(34, 34, W - 68, H - 68).stroke();
 
-  doc.rect(34, 34, W - 68, 10).fill(config.accentColor);
+  doc.rect(34, 34, W - 68, 10).fill(accent);
 
   drawSingleLine(doc, "EVENTNEXUS", 0, 66, W, {
-    font: "Helvetica-Bold", fontSize: 13, minFontSize: 12, color: config.accentColor, align: "center"
+    font: "Helvetica-Bold", fontSize: 13, minFontSize: 12, color: accent, align: "center"
   });
   drawSingleLine(doc, "POWERED BY ASCENT CIRCLE", 0, 84, W, {
     font: "Helvetica-Bold", fontSize: 8.5, minFontSize: 8, color: COLORS.muted, align: "center"
@@ -528,7 +746,7 @@ function streamCertificatePdf(res, { attendee, event, registration }) {
     font: "Helvetica-Bold", fontSize: 34, minFontSize: 19, color: "#0f172a", align: "center"
   });
 
-  doc.rect(W / 2 - 90, 152, 180, 2.5).fill(config.accentColor);
+  doc.rect(W / 2 - 90, 152, 180, 2.5).fill(accent);
 
   drawSingleLine(doc, config.intro, 70, 178, W - 140, {
     font: "Helvetica", fontSize: 13, minFontSize: 9, color: "#475569", align: "center"
@@ -551,16 +769,15 @@ function streamCertificatePdf(res, { attendee, event, registration }) {
 
   // Event Name
   drawSingleLine(doc, event.event_name || "Event", 64, 308, W - 128, {
-    font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: config.accentColor, align: "center"
+    font: "Helvetica-Bold", fontSize: 22, minFontSize: 14, color: accent, align: "center"
   });
 
   // Event Date & Location
-  drawSingleLine(doc, `Held on ${fmtDate(event.event_date)} at ${event.location || "Campus Venue"}${event.category ? ` - ${event.category}` : ""}`, 64, 344, W - 128, {
+  drawSingleLine(doc, eventMetaLine, 64, 344, W - 128, {
     font: "Helvetica", fontSize: 12, minFontSize: 8, color: "#475569", align: "center"
   });
 
   // Verified Attendance Pill
-  const verifiedText = Number(registration.checked_in) === 1 ? "VERIFIED ATTENDANCE" : "CONFIRMED PARTICIPANT";
   const pillW = 196;
   doc.roundedRect(W / 2 - pillW / 2, 382, pillW, 24, 12).fill("#ecfdf5");
   drawSingleLine(doc, verifiedText, W / 2 - pillW / 2, 389.5, pillW, {
@@ -578,7 +795,7 @@ function streamCertificatePdf(res, { attendee, event, registration }) {
   });
 
   doc.moveTo(W - 296, sigY).lineTo(W - 86, sigY).strokeColor("#94a3b8").lineWidth(1).stroke();
-  drawSingleLine(doc, String(registration.pass_code || `EVR-${registration.reg_id}`), W - 296, sigY - 16, 210, {
+  drawSingleLine(doc, passCodeStr, W - 296, sigY - 16, 210, {
     font: "Courier-Bold", fontSize: 9.5, minFontSize: 7, color: "#0f172a", align: "center"
   });
   drawSingleLine(doc, "Verification Code", W - 296, sigY + 8, 210, {
