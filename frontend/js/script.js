@@ -951,9 +951,20 @@ window.resetPortalFilters = function () {
    ========================================================================== */
 async function initEventDetailPage() {
   const params = new URLSearchParams(window.location.search);
-  const eventId = params.get("id");
+  let eventId = params.get("id");
   const root = document.getElementById("detailRoot");
   if (!root) return;
+
+  if (!eventId) {
+    try {
+      const listRes = await fetch(`${API_BASE}/events`);
+      const list = listRes.ok ? await listRes.json() : [];
+      if (Array.isArray(list) && list.length > 0) {
+        eventId = String(list[0].event_id);
+        window.history.replaceState({}, "", `events.html?id=${encodeURIComponent(eventId)}`);
+      }
+    } catch {}
+  }
 
   if (!eventId) {
     root.innerHTML = `
@@ -2209,20 +2220,21 @@ async function refreshAdminData() {
     renderAdminSkeletons();
   }
   const isSuperAdmin = document.body.classList.contains("role-super_admin");
+  const scannerOnly = document.body.classList.contains("role-volunteer");
   try {
     const [evRes, regRes, promoRes, annRes, auditRes] = await Promise.all([
-      adminFetch("/admin/events"),
-      adminFetch("/all-data"),
-      adminFetch("/promo-codes"),
-      adminFetch("/announcements"),
+      scannerOnly ? Promise.resolve(null) : adminFetch("/admin/events"),
+      scannerOnly ? Promise.resolve(null) : adminFetch("/all-data"),
+      scannerOnly ? Promise.resolve(null) : adminFetch("/promo-codes"),
+      scannerOnly ? Promise.resolve(null) : adminFetch("/announcements"),
       isSuperAdmin ? adminFetch("/audit-logs") : Promise.resolve({ ok: false })
     ]);
-    if (regRes.status === 401 || evRes.status === 401) return;
+    if (regRes?.status === 401 || evRes?.status === 401) return;
 
-    adminState.events = evRes.ok ? await evRes.json().catch(() => []) : [];
-    adminState.registrations = regRes.ok ? await regRes.json().catch(() => []) : [];
-    adminState.promos = promoRes.ok ? await promoRes.json().catch(() => []) : [];
-    adminState.announcements = annRes.ok ? await annRes.json().catch(() => []) : [];
+    adminState.events = evRes?.ok ? await evRes.json().catch(() => []) : [];
+    adminState.registrations = regRes?.ok ? await regRes.json().catch(() => []) : [];
+    adminState.promos = promoRes?.ok ? await promoRes.json().catch(() => []) : [];
+    adminState.announcements = annRes?.ok ? await annRes.json().catch(() => []) : [];
     adminState.auditLogs = auditRes.ok ? await auditRes.json().catch(() => []) : [];
 
     document.getElementById("sidebarEventCount").textContent = adminState.events.length;
@@ -3551,6 +3563,11 @@ function initBulkCsvImport() {
    V8 PUBLIC PORTAL: MOBILE NAV, PHOTO LIGHTBOX, FAQ ACCORDION, SUPPORT & NEWSLETTER
    ========================================================================== */
 function initPublicPortalShowcase() {
+  const healthLink = document.getElementById("supportHealthLink");
+  if (healthLink) healthLink.href = `${API_BASE}/health`;
+  const adminHealthLink = document.getElementById("footerSystemStatusLink");
+  if (adminHealthLink) adminHealthLink.href = `${API_BASE}/health`;
+
   // 1. Mobile Header Navigation Drawer
   const mobBtn = document.getElementById("mobilePublicMenuBtn");
   const mobNav = document.getElementById("mobilePublicNav");

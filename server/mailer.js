@@ -233,11 +233,11 @@ async function sendWorkspaceInvite({ name, inviterName, workspaceName, email, in
     `Accept the invitation and choose a password: ${inviteUrl}`,
     `This one-time link expires ${expiresAt}.`,
     "If you were not expecting this invitation, you can ignore this email.",
-    "EventNexus â€¢ Powered by Ascent Circle"
+    "EventNexus • Powered by Ascent Circle"
   ].join("\n\n");
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;">
-      <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 10px;">EventNexus â€¢ Powered by Ascent Circle</p>
+      <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 10px;">EventNexus • Powered by Ascent Circle</p>
       <h2 style="margin:0 0 12px;color:#101828;">Join ${escapeHtml(workspaceName)}</h2>
       <p style="color:#475467;line-height:1.6;">Hello ${escapeHtml(safeName)}, ${escapeHtml(inviterName)} invited you to join <strong>${escapeHtml(workspaceName)}</strong> as ${role === "organizer" ? "a workspace organizer" : "an event volunteer"}.</p>
       <p style="margin:24px 0;"><a href="${escapeHtml(inviteUrl)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700;">Accept invitation</a></p>

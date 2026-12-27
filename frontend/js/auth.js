@@ -823,6 +823,9 @@
     document.querySelectorAll("[data-gate-goto]").forEach((b) => {
       b.addEventListener("click", () => switchGateMode(b.dataset.gateGoto));
     });
+    if (new URLSearchParams(window.location.search).get("signup") === "1") {
+      switchGateMode("signup");
+    }
 
     // Gate Sign Up Form
     document.getElementById("gateSignupForm")?.addEventListener("submit", async (e) => {
