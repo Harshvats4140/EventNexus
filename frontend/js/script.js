@@ -256,10 +256,11 @@ function getCapacityInfo(event) {
 
 function exportToCsv(filename, headers, rows) {
   const escapeCell = (val) => {
-    const s = String(val ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = String(val ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const csv = [headers.map(escapeCell).join(","), ...rows.map((r) => r.map(escapeCell).join(","))].join("\n");
+  const csv = "\uFEFF" + [headers.map(escapeCell).join(","), ...rows.map((r) => r.map(escapeCell).join(","))].join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -268,7 +269,7 @@ function exportToCsv(filename, headers, rows) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 function playBeep(success = true) {
@@ -336,14 +337,14 @@ function downloadCalendarInvite(ev) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
   showToast("Calendar invite saved", `Downloaded ${slug}.ics`, "success");
 }
 window.downloadCalendarInvite = downloadCalendarInvite;
 
 window.downloadCertificate = function (passCode) {
   if (!passCode) return;
-  window.open(`${API_BASE}/certificate?pass_code=${encodeURIComponent(passCode)}`, "_blank");
+  window.open(`${API_BASE}/certificate?pass_code=${encodeURIComponent(passCode)}`, "_blank", "noopener");
 };
 
 window.downloadParticipantIdCard = function (passCode) {
@@ -3452,17 +3453,28 @@ window.openEventAttendeesModal = function (id) {
 };
 
 window.downloadAuthenticatedPdf = async function (endpoint, fallbackFilename = "eventnexus-report.pdf") {
+  // Pre-open tab synchronously on user click so Edge/Chrome popup blockers never block async PDF opens
+  const popup = window.open("", "_blank");
+  if (popup) {
+    try {
+      popup.document.write(
+        "<!doctype html><title>Preparing PDF...</title><body style='margin:0;height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;'><p>Generating PDF document...</p></body>"
+      );
+    } catch {}
+  }
   try {
     const res = await adminFetch(endpoint);
     if (!res.ok) {
+      if (popup && !popup.closed) popup.close();
       const err = await res.json().catch(() => ({}));
       showToast("PDF export failed", err.error || "Please sign in again to download reports.", "error");
       return;
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
-    const popup = window.open(url, "_blank");
-    if (!popup) {
+    if (popup && !popup.closed) {
+      popup.location.href = url;
+    } else {
       const a = document.createElement("a");
       a.href = url;
       a.download = fallbackFilename;
@@ -3470,11 +3482,26 @@ window.downloadAuthenticatedPdf = async function (endpoint, fallbackFilename = "
       a.click();
       a.remove();
     }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
   } catch {
-    showToast("PDF export failed", "Unable to reach EventNexus server.", "error");
+    if (popup && !popup.closed) popup.close();
+    showToast("PDF export failed", "We couldn't connect right now. Please try again in a moment.", "error");
   }
 };
+
+// Keep multi-tab Organizer Console sessions in sync when returning to a tab
+let _lastAdminTabSync = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (document.body?.dataset?.page !== "admin") return;
+  const gate = document.getElementById("authGate");
+  if (gate && !gate.classList.contains("hidden")) return;
+  if (document.querySelector(".modal-backdrop.open")) return;
+  const now = Date.now();
+  if (now - _lastAdminTabSync < 15000) return;
+  _lastAdminTabSync = now;
+  if (typeof refreshAdminData === "function") refreshAdminData().catch(() => {});
+});
 
 window.downloadReport = function () {
   window.downloadAuthenticatedPdf("/report", "eventnexus-executive-report.pdf");

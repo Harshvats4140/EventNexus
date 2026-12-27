@@ -110,14 +110,32 @@
   };
 
   function downloadCsv(filename, headers, rows) {
+    const safeCell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replaceAll('"', '""')}"`;
+    };
     const all = [headers, ...rows];
-    const csv = all.map((r) => r.map((v) => `"${String(v ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const csv = "\uFEFF" + all.map((r) => r.map(safeCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function withSubmitLock(formEl, task) {
+    const btn = formEl?.querySelector('button[type="submit"]');
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      await task();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   // Plain-English Activity Log Translator
@@ -629,26 +647,30 @@
       window.location.replace("index.html");
     });
 
-    // Forms
+    // Forms (double-submit protected)
     $("platformWorkspaceForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
-        await readJson(await api("/clubs", { method: "POST", body: JSON.stringify({ name: $("platformWorkspaceName").value.trim(), slug: $("platformWorkspaceSlug").value.trim(), tagline: $("platformWorkspaceTagline").value.trim(), accent_color: $("platformWorkspaceColor").value }) }));
-        e.currentTarget.reset();
-        $("platformWorkspaceColor").value = "#4f46e5";
-        setMessage("Workspace created.", "success");
-        await loadData();
-      } catch (err) { setMessage(err.message, "error"); }
+      await withSubmitLock(e.currentTarget, async () => {
+        try {
+          await readJson(await api("/clubs", { method: "POST", body: JSON.stringify({ name: $("platformWorkspaceName").value.trim(), slug: $("platformWorkspaceSlug").value.trim(), tagline: $("platformWorkspaceTagline").value.trim(), accent_color: $("platformWorkspaceColor").value }) }));
+          $("platformWorkspaceForm").reset();
+          $("platformWorkspaceColor").value = "#4f46e5";
+          setMessage("Workspace created.", "success");
+          await loadData();
+        } catch (err) { setMessage(err.message, "error"); }
+      });
     });
 
     $("platformEditWorkspaceForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
-        await readJson(await api(`/clubs/${Number($("platformEditWorkspaceId").value)}`, { method: "PATCH", body: JSON.stringify({ name: $("platformEditWorkspaceName").value.trim(), slug: $("platformEditWorkspaceSlug").value.trim(), tagline: $("platformEditWorkspaceTagline").value.trim(), accent_color: $("platformEditWorkspaceColor").value }) }));
-        $("platformWorkspaceDialog").close();
-        setMessage("Workspace updated.", "success");
-        await loadData();
-      } catch (err) { $("platformWorkspaceEditMessage").textContent = friendlyError(err.message); }
+      await withSubmitLock(e.currentTarget, async () => {
+        try {
+          await readJson(await api(`/clubs/${Number($("platformEditWorkspaceId").value)}`, { method: "PATCH", body: JSON.stringify({ name: $("platformEditWorkspaceName").value.trim(), slug: $("platformEditWorkspaceSlug").value.trim(), tagline: $("platformEditWorkspaceTagline").value.trim(), accent_color: $("platformEditWorkspaceColor").value }) }));
+          $("platformWorkspaceDialog").close();
+          setMessage("Workspace updated.", "success");
+          await loadData();
+        } catch (err) { $("platformWorkspaceEditMessage").textContent = friendlyError(err.message); }
+      });
     });
     $("platformWorkspaceDialogClose").addEventListener("click", () => $("platformWorkspaceDialog").close());
     $("platformWorkspaceDialogCancel").addEventListener("click", () => $("platformWorkspaceDialog").close());
@@ -657,15 +679,17 @@
 
     $("platformStaffForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const role = $("platformStaffRole").value;
-      try {
-        await readJson(await api("/staff", { method: "POST", body: JSON.stringify({ name: $("platformStaffName").value.trim(), email: $("platformStaffEmail").value.trim(), password: $("platformStaffPassword").value, role, club_id: role === "super_admin" ? null : Number($("platformStaffWorkspace").value) }) }));
-        e.currentTarget.reset();
-        $("platformStaffWorkspace").disabled = false;
-        $("platformStaffWorkspace").required = true;
-        setMessage("Account created successfully.", "success");
-        await loadData();
-      } catch (err) { setMessage(err.message, "error"); }
+      await withSubmitLock(e.currentTarget, async () => {
+        const role = $("platformStaffRole").value;
+        try {
+          await readJson(await api("/staff", { method: "POST", body: JSON.stringify({ name: $("platformStaffName").value.trim(), email: $("platformStaffEmail").value.trim(), password: $("platformStaffPassword").value, role, club_id: role === "super_admin" ? null : Number($("platformStaffWorkspace").value) }) }));
+          $("platformStaffForm").reset();
+          $("platformStaffWorkspace").disabled = false;
+          $("platformStaffWorkspace").required = true;
+          setMessage("Account created successfully.", "success");
+          await loadData();
+        } catch (err) { setMessage(err.message, "error"); }
+      });
     });
     $("platformStaffRole").addEventListener("change", () => {
       const isSuper = $("platformStaffRole").value === "super_admin";
@@ -676,30 +700,34 @@
 
     $("platformWebhookForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
-        await readJson(await api("/webhooks", { method: "POST", body: JSON.stringify({ name: $("platformWebhookName").value.trim(), channel_type: $("platformWebhookType").value, url: $("platformWebhookUrl").value.trim() }) }));
-        e.currentTarget.reset();
-        setMessage("Event alert saved.", "success");
-        await loadData();
-      } catch (err) { setMessage(err.message, "error"); }
+      await withSubmitLock(e.currentTarget, async () => {
+        try {
+          await readJson(await api("/webhooks", { method: "POST", body: JSON.stringify({ name: $("platformWebhookName").value.trim(), channel_type: $("platformWebhookType").value, url: $("platformWebhookUrl").value.trim() }) }));
+          $("platformWebhookForm").reset();
+          setMessage("Event alert saved.", "success");
+          await loadData();
+        } catch (err) { setMessage(err.message, "error"); }
+      });
     });
 
     $("platformSettingsForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
-        await readJson(await api("/platform/settings", {
-          method: "PUT",
-          body: JSON.stringify({
-            site_banner_enabled: $("siteBannerEnabled").checked,
-            site_banner_text: $("siteBannerText").value.trim(),
-            site_banner_tone: $("siteBannerTone").value,
-            maintenance_mode: $("maintenanceModeToggle").checked,
-            maintenance_message: $("maintenanceMessageInput").value.trim()
-          })
-        }));
-        setMessage("Sitewide controls saved and applied live.", "success");
-        await loadData();
-      } catch (err) { setMessage(err.message, "error"); }
+      await withSubmitLock(e.currentTarget, async () => {
+        try {
+          await readJson(await api("/platform/settings", {
+            method: "PUT",
+            body: JSON.stringify({
+              site_banner_enabled: $("siteBannerEnabled").checked,
+              site_banner_text: $("siteBannerText").value.trim(),
+              site_banner_tone: $("siteBannerTone").value,
+              maintenance_mode: $("maintenanceModeToggle").checked,
+              maintenance_message: $("maintenanceMessageInput").value.trim()
+            })
+          }));
+          setMessage("Sitewide controls saved and applied live.", "success");
+          await loadData();
+        } catch (err) { setMessage(err.message, "error"); }
+      });
     });
 
     // Select-All Checkboxes
@@ -850,7 +878,10 @@
       } catch (err) { setMessage(err.message, "error"); }
     });
 
-    $("platformDownloadBackupBtn")?.addEventListener("click", async () => {
+    $("platformDownloadBackupBtn")?.addEventListener("click", async (event) => {
+      const btn = event.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
       try {
         const res = await api("/platform/backup");
         if (!res.ok) throw new Error("Backup failed.");
@@ -859,10 +890,25 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = `eventnexus-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(url);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
         setMessage("Complete platform backup downloaded.", "success");
       } catch (err) { setMessage(err.message, "error"); }
+      finally { btn.disabled = false; }
+    });
+
+    // Sync Platform Control silently when switching back to this tab
+    let lastPlatformTabSync = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if ($("platformApp")?.hidden) return;
+      if (document.querySelector("dialog[open]")) return;
+      const now = Date.now();
+      if (now - lastPlatformTabSync < 15000) return;
+      lastPlatformTabSync = now;
+      loadData().catch(() => {});
     });
 
     $("platformRunReminders").addEventListener("click", async () => {

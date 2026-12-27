@@ -294,26 +294,39 @@
       if (res.ok) loadLiveEngage();
     };
 
+    async function lockFormSubmit(formEl, task) {
+      const btn = formEl?.querySelector('button[type="submit"], button:not([type])');
+      if (btn?.disabled) return;
+      if (btn) btn.disabled = true;
+      try {
+        await task();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     document.getElementById("qaSubmitForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const qInput = document.getElementById("qaQuestionInput");
-      const aInput = document.getElementById("qaAuthorInput");
-      const res = await fetch(`${API_BASE}/events/${eventId}/qa`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          author_name: aInput?.value.trim() || "Attendee",
-          question: qInput?.value.trim() || ""
-        })
+      await lockFormSubmit(e.currentTarget, async () => {
+        const qInput = document.getElementById("qaQuestionInput");
+        const aInput = document.getElementById("qaAuthorInput");
+        const res = await fetch(`${API_BASE}/events/${eventId}/qa`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            author_name: aInput?.value.trim() || "Attendee",
+            question: qInput?.value.trim() || ""
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          qInput.value = "";
+          setInlineMessage("qaFormMsg", "Your question has been added to the live speaker queue.", "success", 4000);
+          loadLiveEngage();
+        } else {
+          setInlineMessage("qaFormMsg", data.error || "Could not submit question.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        qInput.value = "";
-        setInlineMessage("qaFormMsg", "Your question has been added to the live speaker queue.", "success", 4000);
-        loadLiveEngage();
-      } else {
-        setInlineMessage("qaFormMsg", data.error || "Could not submit question.", "error");
-      }
     });
 
     loadLiveEngage();
@@ -463,11 +476,20 @@
     const invBtn = document.getElementById("passInvoiceBtn");
     if (invBtn && !isWait) {
       invBtn.style.display = "inline-flex";
-      invBtn.onclick = () => window.open(`${API_BASE}/invoice?pass_code=${encodeURIComponent(passCode)}`, "_blank");
+      invBtn.onclick = () => window.open(`${API_BASE}/invoice?pass_code=${encodeURIComponent(passCode)}`, "_blank", "noopener");
     }
 
     const payBtn = document.getElementById("passPayOnlineBtn");
-    if (payBtn && !isWait && fee > 0 && result.payment_status !== "paid") {
+    const payStatus = document.getElementById("passPaymentStatus");
+    const paymentDue = !isWait && fee > 0 && result.payment_status !== "paid";
+    const onlinePaymentUnavailable = result.online_payment_available === false;
+    if (payStatus) {
+      payStatus.style.display = paymentDue && onlinePaymentUnavailable ? "block" : "none";
+      payStatus.textContent = paymentDue && onlinePaymentUnavailable
+        ? "Online payment is not available yet. Your registration is saved and payment is still due. Contact the organiser for payment options."
+        : "";
+    }
+    if (payBtn && paymentDue && !onlinePaymentUnavailable) {
       let pendingRazorpayVerification = null;
       const getPendingStripePayment = () => {
         try {
@@ -727,6 +749,13 @@
     if (!eventId) return;
     if (typeof window.downloadAuthenticatedPdf === "function") {
       window.downloadAuthenticatedPdf(`/events/${eventId}/badges-pdf`, `eventnexus-badges-${eventId}.pdf`);
+    }
+  };
+
+  window.downloadEventIdCardsPdf = function (eventId) {
+    if (!eventId) return;
+    if (typeof window.downloadAuthenticatedPdf === "function") {
+      window.downloadAuthenticatedPdf(`/events/${eventId}/participant-id-cards-pdf`, `eventnexus-participant-id-cards-${eventId}.pdf`);
     }
   };
 
@@ -1412,73 +1441,90 @@
       window.downloadEventBadgesPdf(id);
     });
 
+    async function withSubmitLock(formEl, task) {
+      const btn = formEl?.querySelector('button[type="submit"], button:not([type])');
+      if (btn?.disabled) return;
+      if (btn) btn.disabled = true;
+      try {
+        await task();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     // Tier form
     document.getElementById("tierForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const evId = progSel?.value;
-      if (!evId) return setInlineMessage("tierFormMsg", "Select an event above first.", "error");
-      const res = await adminFetch(`/events/${evId}/tiers`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("tierName").value.trim(),
-          price: Number(document.getElementById("tierPrice").value || 0),
-          max_slots: document.getElementById("tierSlots").value ? Number(document.getElementById("tierSlots").value) : null
-        })
+      await withSubmitLock(e.currentTarget, async () => {
+        const evId = progSel?.value;
+        if (!evId) return setInlineMessage("tierFormMsg", "Select an event above first.", "error");
+        const res = await adminFetch(`/events/${evId}/tiers`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("tierName").value.trim(),
+            price: Number(document.getElementById("tierPrice").value || 0),
+            max_slots: document.getElementById("tierSlots").value ? Number(document.getElementById("tierSlots").value) : null
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          e.target.reset();
+          setInlineMessage("tierFormMsg", "Ticket tier added.", "success", 4000);
+          loadProgramEnterpriseExtras(evId);
+        } else {
+          setInlineMessage("tierFormMsg", data.error || "Failed to add tier.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        e.target.reset();
-        setInlineMessage("tierFormMsg", "Ticket tier added.", "success", 4000);
-        loadProgramEnterpriseExtras(evId);
-      } else {
-        setInlineMessage("tierFormMsg", data.error || "Failed to add tier.", "error");
-      }
     });
 
     // Custom question form
     document.getElementById("questionForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const evId = progSel?.value;
-      if (!evId) return setInlineMessage("questionFormMsg", "Select an event above first.", "error");
-      const res = await adminFetch(`/events/${evId}/questions`, {
-        method: "POST",
-        body: JSON.stringify({
-          label: document.getElementById("qLabel").value.trim(),
-          field_type: document.getElementById("qType").value,
-          options: document.getElementById("qOptions").value,
-          required: document.getElementById("qRequired").checked
-        })
+      await withSubmitLock(e.currentTarget, async () => {
+        const evId = progSel?.value;
+        if (!evId) return setInlineMessage("questionFormMsg", "Select an event above first.", "error");
+        const res = await adminFetch(`/events/${evId}/questions`, {
+          method: "POST",
+          body: JSON.stringify({
+            label: document.getElementById("qLabel").value.trim(),
+            field_type: document.getElementById("qType").value,
+            options: document.getElementById("qOptions").value,
+            required: document.getElementById("qRequired").checked
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          e.target.reset();
+          setInlineMessage("questionFormMsg", "Custom field added to checkout form.", "success", 4000);
+          loadProgramEnterpriseExtras(evId);
+        } else {
+          setInlineMessage("questionFormMsg", data.error || "Failed to add field.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        e.target.reset();
-        setInlineMessage("questionFormMsg", "Custom field added to checkout form.", "success", 4000);
-        loadProgramEnterpriseExtras(evId);
-      } else {
-        setInlineMessage("questionFormMsg", data.error || "Failed to add field.", "error");
-      }
     });
 
     // Poll form
     document.getElementById("pollForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const evId = progSel?.value;
-      if (!evId) return setInlineMessage("pollFormMsg", "Select an event above first.", "error");
-      const res = await adminFetch(`/events/${evId}/polls`, {
-        method: "POST",
-        body: JSON.stringify({
-          question: document.getElementById("pollQuestion").value.trim(),
-          options: document.getElementById("pollOptions").value
-        })
+      await withSubmitLock(e.currentTarget, async () => {
+        const evId = progSel?.value;
+        if (!evId) return setInlineMessage("pollFormMsg", "Select an event above first.", "error");
+        const res = await adminFetch(`/events/${evId}/polls`, {
+          method: "POST",
+          body: JSON.stringify({
+            question: document.getElementById("pollQuestion").value.trim(),
+            options: document.getElementById("pollOptions").value
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          e.target.reset();
+          setInlineMessage("pollFormMsg", "Live poll published to event page.", "success", 4000);
+          loadProgramEnterpriseExtras(evId);
+        } else {
+          setInlineMessage("pollFormMsg", data.error || "Failed to create poll.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        e.target.reset();
-        setInlineMessage("pollFormMsg", "Live poll published to event page.", "success", 4000);
-        loadProgramEnterpriseExtras(evId);
-      } else {
-        setInlineMessage("pollFormMsg", data.error || "Failed to create poll.", "error");
-      }
     });
 
     // Staff RBAC form
@@ -1493,47 +1539,51 @@
     });
     document.getElementById("staffForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const res = await adminFetch("/staff", {
-        method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("staffName").value.trim(),
-          email: document.getElementById("staffEmail").value.trim(),
-          password: document.getElementById("staffPassword").value,
-          role: document.getElementById("staffRole").value,
-          club_id: document.getElementById("staffClubId").value ? Number(document.getElementById("staffClubId").value) : null
-        })
+      await withSubmitLock(e.currentTarget, async () => {
+        const res = await adminFetch("/staff", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("staffName").value.trim(),
+            email: document.getElementById("staffEmail").value.trim(),
+            password: document.getElementById("staffPassword").value,
+            role: document.getElementById("staffRole").value,
+            club_id: document.getElementById("staffClubId").value ? Number(document.getElementById("staffClubId").value) : null
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          e.target.reset();
+          setInlineMessage("staffFormMsg", "Staff account created.", "success", 4000);
+          refreshEnterpriseAdminData();
+        } else {
+          setInlineMessage("staffFormMsg", data.error || "Failed to create staff.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        e.target.reset();
-        setInlineMessage("staffFormMsg", "Staff account created.", "success", 4000);
-        refreshEnterpriseAdminData();
-      } else {
-        setInlineMessage("staffFormMsg", data.error || "Failed to create staff.", "error");
-      }
     });
 
     // Club workspace form
     document.getElementById("clubForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const res = await adminFetch("/clubs", {
-        method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("clubName").value.trim(),
-          slug: document.getElementById("clubSlug").value.trim(),
-          tagline: document.getElementById("clubTagline").value.trim(),
-          accent_color: document.getElementById("clubColor").value
-        })
+      await withSubmitLock(e.currentTarget, async () => {
+        const res = await adminFetch("/clubs", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("clubName").value.trim(),
+            slug: document.getElementById("clubSlug").value.trim(),
+            tagline: document.getElementById("clubTagline").value.trim(),
+            accent_color: document.getElementById("clubColor").value
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          e.target.reset();
+          document.getElementById("clubColor").value = "#4f46e5";
+          setInlineMessage("clubFormMsg", `Club portal live at /c/${data.slug}`, "success", 5000);
+          refreshEnterpriseAdminData();
+        } else {
+          setInlineMessage("clubFormMsg", data.error || "Failed to create club.", "error");
+        }
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        e.target.reset();
-        document.getElementById("clubColor").value = "#4f46e5";
-        setInlineMessage("clubFormMsg", `Club portal live at /c/${data.slug}`, "success", 5000);
-        refreshEnterpriseAdminData();
-      } else {
-        setInlineMessage("clubFormMsg", data.error || "Failed to create club.", "error");
-      }
     });
 
     // Webhook form
