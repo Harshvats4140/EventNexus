@@ -49,7 +49,7 @@ app.use((req, res, next) => {
   const connectExtra = IS_PROD ? "" : " http://localhost:* http://127.0.0.1:*";
   res.setHeader(
     "Content-Security-Policy",
-    `default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: http:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${connectExtra}; frame-src 'self' https://api.razorpay.com https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'self'`
+    `default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: http:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://www.mailpilot.cv https://mailpilot.cv${connectExtra}; frame-src 'self' https://api.razorpay.com https://checkout.stripe.com https://www.mailpilot.cv https://mailpilot.cv; frame-ancestors 'none'; base-uri 'self'`
   );
   if (IS_PROD || req.secure) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -2487,8 +2487,43 @@ app.get("/api/newsletter", requireRole(["super_admin"]), async (req, res) => {
   }
 });
 
+const MAILPILOT_JOIN_URL =
+  process.env.MAILPILOT_JOIN_URL ||
+  "https://www.mailpilot.cv/api/join/50e7405c-ba62-4fc3-9833-a952f53aef76";
+
+async function syncSubscriberToMailpilot({ email, name = "" }) {
+  if (!MAILPILOT_JOIN_URL) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const form = new URLSearchParams();
+    form.set("name", String(name || "").slice(0, 100));
+    form.set("email", email);
+    form.set("website", "");
+    form.set("consent", "yes");
+
+    const res = await fetch(MAILPILOT_JOIN_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "EventNexus-MailPilotSync/2.0"
+      },
+      body: form.toString(),
+      redirect: "follow",
+      signal: controller.signal
+    });
+    return res.ok;
+  } catch (err) {
+    console.error("[mailpilot] Subscriber sync failed:", err.message);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post("/api/newsletter", lookupLimiter, async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+  const name = String(req.body?.name || "").trim().slice(0, 100);
   if (!EMAIL_RE.test(email)) {
     return res.status(400).json({ success: false, error: "Enter a valid email address to subscribe." });
   }
@@ -2498,13 +2533,21 @@ app.post("/api/newsletter", lookupLimiter, async (req, res) => {
       [email]
     );
     const alreadySubscribed = result.affectedRows === 0;
+    const syncedToMailpilot = await syncSubscriberToMailpilot({ email, name });
     if (!alreadySubscribed) {
-      logAudit("NEWSLETTER_SUBSCRIBED", "newsletter", result.insertId || null, `${email} subscribed to event alerts`, email);
+      logAudit(
+        "NEWSLETTER_SUBSCRIBED",
+        "newsletter",
+        result.insertId || null,
+        `${email} subscribed to event alerts${syncedToMailpilot ? " (synced to MailPilot)" : ""}`,
+        email
+      );
       mailer.sendNewsletterWelcome({ email }).catch(() => {});
     }
     res.json({
       success: true,
       already_subscribed: alreadySubscribed,
+      mailpilot_synced: syncedToMailpilot,
       message: alreadySubscribed
         ? "You're already subscribed! We'll notify you as soon as new events open."
         : "Subscribed! You're on the EventNexus event alert list."

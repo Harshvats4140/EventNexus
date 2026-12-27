@@ -1,10 +1,11 @@
-const CACHE_NAME = "eventnexus-shell-v12";
+const CACHE_NAME = "eventnexus-shell-v13";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/events.html",
   "/booking.html",
   "/admin.html",
+  "/platform-admin.html",
   "/privacy.html",
   "/terms.html",
   "/invite",
@@ -12,6 +13,7 @@ const SHELL_ASSETS = [
   "/css/styles.css",
   "/js/qr.js",
   "/js/script.js",
+  "/js/platform-admin.js",
   "/js/enterprise.js",
   "/js/auth.js",
   "/js/transitions3d.js",
