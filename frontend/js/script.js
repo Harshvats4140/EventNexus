@@ -886,6 +886,11 @@ function initPassLookupModal() {
                     ? `Paid - ${formatFee(feeAmount)}`
                     : `Payment due - ${formatFee(feeAmount)}`;
                 const eventDescription = String(p.description || "").trim() || "The organizer has not added event details yet.";
+                const venue = String(p.location || "").trim();
+                const isOnlineVenue = /\b(online|virtual|zoom|google meet|microsoft teams)\b/i.test(venue);
+                const directionsUrl = venue && !isOnlineVenue
+                  ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue)}`
+                  : "";
 
                 return `
                   <div class="pass-mini-card">
@@ -904,8 +909,10 @@ function initPassLookupModal() {
                       <details class="pass-event-details">
                         <summary>Event details</summary>
                         <div class="pass-event-details-grid">
+                          <div><span>Pass type</span><strong>${escapeHtml(p.tier_name || "General pass")}</strong></div>
                           <div><span>Category</span><strong>${escapeHtml(p.category || "Event")}</strong></div>
                           <div><span>Payment</span><strong>${escapeHtml(paymentLabel)}</strong></div>
+                          ${directionsUrl ? `<div><span>Venue</span><a class="pass-directions-link" href="${escapeHtml(directionsUrl)}" target="_blank" rel="noopener noreferrer">Get directions</a></div>` : ""}
                         </div>
                         <p class="pass-event-description">${escapeHtml(eventDescription)}</p>
                       </details>
@@ -3087,14 +3094,25 @@ function bindCertificateManager() {
   });
   updateCertificateLivePreview();
 
-  // Real Sample PDF Preview using live draft design
+  // Real Sample PDF Preview using live draft design (pre-open tab synchronously to avoid popup blockers)
   document.getElementById("previewCertificatePdfBtn")?.addEventListener("click", async (event) => {
     const id = Number(select?.value);
-    if (!id) return;
+    if (!id) {
+      showToast("Select an event", "Choose an event first to preview its sample certificate PDF.", "info");
+      return;
+    }
     const button = event.currentTarget;
     const orig = button.textContent;
     button.disabled = true;
     button.textContent = "Generating PDF...";
+    const popup = window.open("", "_blank");
+    if (popup) {
+      try {
+        popup.document.write(
+          "<!doctype html><title>Generating Certificate Preview...</title><body style='margin:0;height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;'><p>Generating sample certificate PDF...</p></body>"
+        );
+      } catch {}
+    }
     try {
       const res = await adminFetch(`/events/${id}/certificate-preview-pdf`, {
         method: "POST",
@@ -3106,18 +3124,24 @@ function bindCertificateManager() {
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
-      const popup = window.open(url, "_blank");
-      if (!popup) {
+      if (popup && !popup.closed) {
+        popup.location.href = url;
+      } else {
         const a = document.createElement("a");
         a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
         a.download = `eventnexus-certificate-preview-${id}.pdf`;
         document.body.appendChild(a);
         a.click();
         a.remove();
       }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
     } catch (error) {
-      setInlineMessage("certificateManagerMessage", error.message || "Could not preview sample PDF.", "error");
+      if (popup && !popup.closed) popup.close();
+      const msg = error.message || "Could not preview sample PDF.";
+      setInlineMessage("certificateManagerMessage", msg, "error");
+      showToast("Preview failed", msg, "error");
     } finally {
       button.disabled = false;
       button.textContent = orig;
