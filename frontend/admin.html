@@ -24,8 +24,8 @@
             alt="EventNexus. Discover. Register. Experience.">
           <img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience.">
         </div>
-        <h1 id="gateHeading">EventNexus Console</h1>
-        <p id="gateSubheading">Sign in with your organizer credentials or Master Super Admin password.</p>
+        <h1 id="gateHeading">Sign in to EventNexus</h1>
+        <p id="gateSubheading">Manage your events, tickets, check-ins, and attendees in one workspace.</p>
       </div>
 
       <div class="auth-tabs" id="gateAuthTabs">
@@ -36,15 +36,14 @@
       <!-- SIGN IN PANEL -->
       <form id="adminAuthForm" data-gate-panel="login">
         <div class="form-group" style="margin-bottom:12px;">
-          <label class="form-label" for="adminEmailInput">Staff / Organizer Email <span class="form-hint">(Leave blank
-              for Super Admin)</span></label>
-          <input type="email" id="adminEmailInput" class="input-control" placeholder="organizer@ascentcircle.io"
+          <label class="form-label" for="adminEmailInput">Email address</label>
+          <input type="email" id="adminEmailInput" class="input-control" placeholder="you@example.com"
             autocomplete="username">
         </div>
         <div class="form-group" style="margin-bottom:8px;">
           <label class="form-label" for="adminPassInput">Password</label>
           <div class="password-wrap">
-            <input type="password" id="adminPassInput" class="input-control" placeholder="Enter organizer password"
+            <input type="password" id="adminPassInput" class="input-control" placeholder="Enter your password"
               autocomplete="current-password" required autofocus>
             <button type="button" class="password-toggle" id="togglePassBtn" title="Show/hide password"
               aria-label="Show or hide password">
@@ -62,7 +61,7 @@
           <button type="button" class="auth-link-btn" data-gate-goto="forgot">Forgot password?</button>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-lg btn-full" id="adminAuthSubmitBtn">Unlock Console</button>
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="adminAuthSubmitBtn">Sign In</button>
 
         <div id="authError" class="form-alert" role="alert"></div>
       </form>
@@ -108,8 +107,7 @@
           <input type="password" id="gateSignupConfirm" class="input-control" minlength="12" maxlength="256" autocomplete="new-password"
             required>
         </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Workspace &amp; Enter
-          Console</button>
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="gateSignupBtn">Create Account</button>
         <div id="gateSignupMsg" class="form-alert" role="alert"></div>
       </form>
 
@@ -1342,6 +1340,7 @@
               <div class="panel-header"><div><h2 class="panel-title">Your public portal</h2><div class="panel-subtitle">Share a branded home for your community’s events.</div></div></div>
               <div class="panel-body">
                 <div class="workspace-share-box"><span class="workspace-share-label">Workspace link</span><code id="workspacePublicUrl">Loading workspace link...</code><button type="button" class="btn btn-secondary btn-sm" id="copyWorkspaceUrlBtn">Copy link</button><a class="btn btn-primary btn-sm" id="openWorkspaceUrlBtn" href="#" target="_blank" rel="noopener">Open portal</a></div>
+                <form id="workspaceSlugForm" class="workspace-slug-form"><label class="form-label" for="workspaceSlugInput">Public portal address</label><div class="workspace-slug-input-wrap"><span>/c/</span><input type="text" id="workspaceSlugInput" class="input-control" minlength="2" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="your-community" required><button type="submit" class="btn btn-secondary btn-sm" id="workspaceSlugSaveBtn">Save address</button></div><span class="form-hint">Changing this updates your shared portal link.</span><div id="workspaceSlugMsg" class="form-alert" role="status"></div></form>
                 <div class="workspace-summary-grid"><div><span>Events published</span><strong id="workspaceEventCount">—</strong></div><div><span>Active teammates</span><strong id="workspaceTeamCount">—</strong></div></div>
                 <div class="workspace-domain-section"><div><h3>Custom domain</h3><p>Connect a domain you own. You’ll add one DNS verification record first.</p></div><form id="workspaceDomainForm" class="workspace-domain-form"><label class="sr-only" for="workspaceDomainInput">Custom domain</label><input type="text" id="workspaceDomainInput" class="input-control" placeholder="events.yourclub.org" autocomplete="url"><button type="submit" class="btn btn-secondary btn-sm" id="workspaceDomainSaveBtn">Save domain</button></form><div id="workspaceDomainStatus" class="workspace-domain-status"></div><div id="workspaceDomainInstructions" class="workspace-dns-instructions" hidden></div><button type="button" id="verifyWorkspaceDomainBtn" class="btn btn-primary btn-sm" hidden>Verify DNS record</button></div>
                 <div class="workspace-free-card"><span class="workspace-free-icon">✓</span><div><strong>Free forever. All features included.</strong><p>No workspace subscription charges or paid feature gates.</p></div></div>
@@ -1352,18 +1351,23 @@
             <div class="panel-card workspace-team-card">
               <div class="panel-header"><div><h2 class="panel-title">Team access</h2><div class="panel-subtitle">Invite event volunteers with their own secure sign-in.</div></div><span class="workspace-card-count" id="workspaceTeamCountLabel">0 people</span></div>
               <div class="panel-body">
-                <form id="workspaceInviteForm" class="workspace-invite-form"><div class="form-group"><label class="form-label" for="workspaceInviteNameInput">Name</label><input id="workspaceInviteNameInput" class="input-control" maxlength="100" required></div><div class="form-group"><label class="form-label" for="workspaceInviteEmailInput">Email</label><input id="workspaceInviteEmailInput" class="input-control" type="email" maxlength="120" required></div><button class="btn btn-primary btn-sm" type="submit" id="workspaceInviteSubmitBtn">Invite teammate</button></form>
+                <form id="workspaceInviteForm" class="workspace-invite-form"><div class="form-group"><label class="form-label" for="workspaceInviteNameInput">Name</label><input id="workspaceInviteNameInput" class="input-control" maxlength="100" required></div><div class="form-group"><label class="form-label" for="workspaceInviteEmailInput">Email</label><input id="workspaceInviteEmailInput" class="input-control" type="email" maxlength="120" required></div><div class="form-group"><label class="form-label" for="workspaceInviteRoleInput">Role</label><select id="workspaceInviteRoleInput" class="select-control"><option value="volunteer">Event volunteer</option><option value="organizer">Workspace organizer</option></select></div><button class="btn btn-primary btn-sm" type="submit" id="workspaceInviteSubmitBtn">Invite teammate</button></form>
                 <div id="workspaceTeamMsg" class="form-alert" role="status"></div><div id="workspaceTeamList" class="workspace-team-list"><div class="loading-shimmer" style="height:44px;"></div></div>
               </div>
             </div>
 
             <div class="panel-card workspace-analytics-card">
               <div class="panel-header"><div><h2 class="panel-title">Workspace performance</h2><div class="panel-subtitle">Registrations, attendance, and ticket revenue for your events.</div></div><label class="workspace-period-label" for="workspaceAnalyticsDays">Period<select id="workspaceAnalyticsDays" class="select-control"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
-              <div class="panel-body"><div id="workspaceAnalyticsKpis" class="workspace-analytics-kpis"><div>Registrations<strong>—</strong></div><div>Check-ins<strong>—</strong></div><div>Ticket revenue<strong>—</strong></div></div><div id="workspaceAnalyticsChart" class="workspace-analytics-chart"><p class="workspace-empty">Loading performance data…</p></div><div id="workspaceAnalyticsEvents" class="workspace-analytics-events"></div></div>
+              <div class="panel-body"><div id="workspaceAnalyticsKpis" class="workspace-analytics-kpis"><div>Registrations<strong>—</strong></div><div>Event page visits<strong>—</strong></div><div>Visit → registration<strong>—</strong></div><div>Check-ins<strong>—</strong></div><div>Ticket revenue<strong>—</strong></div></div><div id="workspaceAnalyticsChart" class="workspace-analytics-chart"><p class="workspace-empty">Loading performance data…</p></div><div id="workspaceAnalyticsSources" class="workspace-analytics-sources"></div><div id="workspaceAnalyticsEvents" class="workspace-analytics-events"></div></div>
             </div>
           </div>
         </section>
 
+        <footer class="admin-console-footer">
+          <span><strong>EventNexus</strong> · Discover. Register. Experience.</span>
+          <span>Free forever · Powered by <strong>Ascent Circle</strong></span>
+          <a href="/api/health" target="_blank" rel="noopener">System status</a>
+        </footer>
       </main>
     </div>
   </div>

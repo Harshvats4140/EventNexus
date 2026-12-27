@@ -73,7 +73,7 @@
   }
 
   function roleLabel(role) {
-    if (role === "super_admin") return "Super Admin";
+    if (role === "super_admin") return "Admin";
     if (role === "organizer") return "Organizer";
     if (role === "volunteer") return "Scanner";
     return "Member";
@@ -277,8 +277,8 @@
           <!-- SIGN IN FORM -->
           <form id="portalLoginForm" data-pauth-panel="login">
             <div class="form-group" style="margin-bottom:12px;">
-              <label class="form-label" for="pLoginEmail">Email <span class="form-hint">(or blank for Super Admin)</span></label>
-              <input type="email" id="pLoginEmail" class="input-control" placeholder="organizer@ascentcircle.io" autocomplete="username">
+              <label class="form-label" for="pLoginEmail">Email address</label>
+              <input type="email" id="pLoginEmail" class="input-control" placeholder="you@example.com" autocomplete="username">
             </div>
             <div class="form-group" style="margin-bottom:8px;">
               <label class="form-label" for="pLoginPass">Password <span class="req">*</span></label>
@@ -608,6 +608,7 @@
     const user = window.eventNexusUser;
     if (user && user.authenticated) {
       slot.innerHTML = `
+        <a href="admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">Manage Events</a>
         <button type="button" class="nav-account-btn" id="navAccountTrigger" aria-expanded="false">
           <span class="nav-account-avatar">${esc(initials(user.name))}</span>
           <span>${esc(user.name)}</span>
@@ -616,7 +617,7 @@
         <div class="nav-account-menu" id="navAccountMenu">
           <div class="nav-account-head">
             <div style="font-size:13.5px; font-weight:700; color:var(--text-primary);">${esc(user.name)}</div>
-            <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${esc(user.email || "Master Console")} &bull; ${esc(roleLabel(user.role))}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${esc(user.email || "EventNexus Account")} &bull; ${esc(roleLabel(user.role))}</div>
           </div>
           <button type="button" class="nav-account-item" id="navManageEventsBtn">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
@@ -670,12 +671,11 @@
       });
     } else {
       slot.innerHTML = `
-        <button type="button" class="btn btn-secondary btn-sm" id="openPortalLoginBtn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>
-          Sign In
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="openPortalLoginBtn">Sign In</button>
+        <button type="button" class="btn btn-primary btn-sm" id="openPortalSignupBtn" style="margin-left:4px;">Get Started</button>
       `;
       document.getElementById("openPortalLoginBtn")?.addEventListener("click", () => window.openPortalAuthModal("login"));
+      document.getElementById("openPortalSignupBtn")?.addEventListener("click", () => window.openPortalAuthModal("signup"));
     }
   }
 
@@ -740,7 +740,8 @@
       document.getElementById("workspaceInviteToken").value = token;
       document.getElementById("workspaceInviteName").value = invitation.name || "";
       document.getElementById("workspaceInviteEmail").value = invitation.email || "";
-      workspaceLabel.textContent = `You’ve been invited to join ${invitation.workspace_name} as a workspace teammate.`;
+      const inviteRole = invitation.role === "organizer" ? "workspace organizer" : "event volunteer";
+      workspaceLabel.textContent = `You’ve been invited to join ${invitation.workspace_name} as ${inviteRole}.`;
       form.hidden = false;
     } catch (error) {
       errorBox.hidden = false;
@@ -801,14 +802,14 @@
       const sub = document.getElementById("gateSubheading");
       if (heading && sub) {
         if (mode === "signup") {
-          heading.textContent = "Create Organizer Account";
-          sub.textContent = "Register to create events, manage attendees, ticket tiers & live check-in.";
+          heading.textContent = "Create your account";
+          sub.textContent = "Launch events, sell tickets, and welcome attendees in minutes.";
         } else if (mode === "forgot") {
-          heading.textContent = "Reset Console Password";
-          sub.textContent = "Verify your email with a 6-digit code to set a new password.";
+          heading.textContent = "Reset your password";
+          sub.textContent = "Enter your email to receive a 6-digit verification code.";
         } else {
-          heading.textContent = "EventNexus Console";
-          sub.textContent = "Sign in with your organizer credentials or Master Super Admin password.";
+          heading.textContent = "Sign in to EventNexus";
+          sub.textContent = "Manage your events, tickets, check-ins, and attendees in one workspace.";
         }
       }
       setAlert("authError", "");
@@ -947,6 +948,11 @@
 
     // Sidebar Change Password trigger
     document.getElementById("adminChangePwBtn")?.addEventListener("click", () => window.openChangePasswordModal());
+
+    if (new URLSearchParams(window.location.search).get("signup") === "1") {
+      switchGateMode("signup");
+      document.getElementById("gateSignupName")?.focus();
+    }
   }
 
   document.addEventListener("click", () => {

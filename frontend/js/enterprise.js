@@ -90,9 +90,16 @@
     if (!strip) return;
 
     const pathMatch = window.location.pathname.match(/^\/c\/([a-z0-9-]+)\/?$/i);
-    const urlSlug = pathMatch ? pathMatch[1].toLowerCase() : new URLSearchParams(window.location.search).get("club");
+    let urlSlug = pathMatch ? pathMatch[1].toLowerCase() : new URLSearchParams(window.location.search).get("club");
 
     try {
+      if (!urlSlug) {
+        const hostRes = await fetch(`${API_BASE}/workspace/by-host`).catch(() => null);
+        if (hostRes?.ok) {
+          const tenant = await hostRes.json();
+          urlSlug = tenant.slug;
+        }
+      }
       const res = await fetch(`${API_BASE}/clubs`);
       if (!res.ok) return;
       const clubs = await res.json();
@@ -668,7 +675,7 @@
     const badge = document.getElementById("staffRoleBadge");
     if (badge) {
       badge.textContent =
-        cleanRole === "volunteer" ? "Volunteer" : cleanRole === "organizer" ? "Organizer" : "Super Admin";
+        cleanRole === "volunteer" ? "Volunteer" : cleanRole === "organizer" ? "Organizer" : "Admin";
     }
     if (cleanRole === "volunteer" && typeof switchAdminView === "function") {
       switchAdminView("attendees");
@@ -870,7 +877,7 @@
     const memberRows = members.map((member) => `
       <div class="workspace-team-row">
         <span class="workspace-team-avatar" aria-hidden="true">${escapeHtml(String(member.name || "?").trim().slice(0, 1).toUpperCase())}</span>
-        <div class="workspace-team-person"><strong>${escapeHtml(member.name)}</strong><small>${escapeHtml(member.email)} · ${escapeHtml(member.role === "organizer" ? "Workspace owner" : "Event volunteer")}</small></div>
+        <div class="workspace-team-person"><strong>${escapeHtml(member.name)}</strong><small>${escapeHtml(member.email)} · ${escapeHtml(member.role === "organizer" ? "Workspace organizer" : "Event volunteer")}</small></div>
         <span class="workspace-member-state ${member.active ? "active" : "inactive"}">${member.active ? "Active" : "Access paused"}</span>
         ${member.role === "volunteer" ? `<button type="button" class="btn btn-ghost btn-sm" data-team-toggle="${Number(member.staff_id)}">${member.active ? "Pause" : "Restore"}</button>` : ""}
       </div>`).join("");
@@ -879,7 +886,7 @@
       const delivery = invite.delivery_status === "failed" ? "Delivery failed" : invite.delivery_status === "sent" ? "Email sent" : "Email not configured";
       const resend = status === "pending" ? `<button type="button" class="btn btn-ghost btn-sm" data-invite-resend="${Number(invite.invitation_id)}">Resend</button>` : "";
       const revoke = status === "pending" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-invite-revoke="${Number(invite.invitation_id)}">Revoke</button>` : "";
-      return `<div class="workspace-team-row workspace-invite-row"><span class="workspace-team-avatar pending" aria-hidden="true">✉</span><div class="workspace-team-person"><strong>${escapeHtml(invite.name)}</strong><small>${escapeHtml(invite.email)} · ${escapeHtml(delivery)}${invite.delivery_error ? ` · ${escapeHtml(invite.delivery_error)}` : ""}</small></div><span class="workspace-member-state ${status === "pending" ? "pending" : "inactive"}">${escapeHtml(status)}</span>${resend}${revoke}</div>`;
+      return `<div class="workspace-team-row workspace-invite-row"><span class="workspace-team-avatar pending" aria-hidden="true">✉</span><div class="workspace-team-person"><strong>${escapeHtml(invite.name)}</strong><small>${escapeHtml(invite.email)} · ${escapeHtml(invite.role === "organizer" ? "Workspace organizer" : "Event volunteer")} · ${escapeHtml(delivery)}${invite.delivery_error ? ` · ${escapeHtml(invite.delivery_error)}` : ""}</small></div><span class="workspace-member-state ${status === "pending" ? "pending" : "inactive"}">${escapeHtml(status)}</span>${resend}${revoke}</div>`;
     }).join("");
     list.innerHTML = `${memberRows || `<p class="workspace-empty">No teammates yet. Send an invitation to add event-day help.</p>`}${inviteRows}`;
   }
@@ -897,6 +904,8 @@
     const summary = data.summary || {};
     document.getElementById("workspaceAnalyticsKpis").innerHTML = `
       <div>Registrations<strong>${Number(summary.registrations || 0).toLocaleString("en-IN")}</strong></div>
+      <div>Event page visits<strong>${Number(summary.views || 0).toLocaleString("en-IN")}</strong></div>
+      <div title="Registrations divided by recorded event detail page visits">Visit → registration<strong>${Number(summary.conversion_rate || 0).toFixed(1)}%</strong></div>
       <div>Check-ins<strong>${Number(summary.checked_in || 0).toLocaleString("en-IN")}</strong></div>
       <div>Ticket revenue<strong>${formatWorkspaceMoney(summary.revenue)}</strong></div>`;
     const trend = Array.isArray(data.trend) ? data.trend : [];
@@ -910,9 +919,13 @@
         return `<div class="workspace-bar-item" title="${escapeHtml(date.toLocaleDateString())}: ${amount} registrations"><span class="workspace-bar-value">${amount}</span><i style="height:${height}%"></i><small>${escapeHtml(date.toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</small></div>`;
       }).join("")}</div>`;
     }
+    const sources = Array.isArray(data.sources) ? data.sources : [];
+    document.getElementById("workspaceAnalyticsSources").innerHTML = sources.length
+      ? `<div class="workspace-source-heading">Top registration sources</div><div class="workspace-source-list">${sources.map((source) => `<div><span>${escapeHtml(source.source)}</span><strong>${Number(source.registrations || 0).toLocaleString("en-IN")}</strong></div>`).join("")}</div>`
+      : `<div class="workspace-source-heading">Top registration sources</div><p class="workspace-empty">Source data appears as referrals and UTM links are used.</p>`;
     const eventRows = Array.isArray(data.events) ? data.events : [];
     document.getElementById("workspaceAnalyticsEvents").innerHTML = eventRows.length
-      ? `<div class="workspace-analytics-table-wrap"><table class="workspace-analytics-table"><thead><tr><th>Event</th><th>Registrations</th><th>Checked in</th><th>Revenue</th></tr></thead><tbody>${eventRows.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong><small>${escapeHtml(String(event.event_date || "").slice(0, 10))}</small></td><td>${Number(event.registrations || 0).toLocaleString("en-IN")}</td><td>${Number(event.checked_in || 0).toLocaleString("en-IN")}</td><td>${formatWorkspaceMoney(event.revenue)}</td></tr>`).join("")}</tbody></table></div>`
+      ? `<div class="workspace-analytics-table-wrap"><table class="workspace-analytics-table"><thead><tr><th>Event</th><th>Page views</th><th>Registrations</th><th>Checked in</th><th>Revenue</th></tr></thead><tbody>${eventRows.map((event) => `<tr><td><strong>${escapeHtml(event.event_name)}</strong><small>${escapeHtml(String(event.event_date || "").slice(0, 10))}</small></td><td>${Number(event.views || 0).toLocaleString("en-IN")}</td><td>${Number(event.registrations || 0).toLocaleString("en-IN")}</td><td>${Number(event.checked_in || 0).toLocaleString("en-IN")}</td><td>${formatWorkspaceMoney(event.revenue)}</td></tr>`).join("")}</tbody></table></div>`
       : `<p class="workspace-empty">Create an event to see performance here.</p>`;
   }
 
@@ -929,16 +942,24 @@
       verify.hidden = true;
       return;
     }
-    status.textContent = workspace.custom_domain_verified ? `${workspace.custom_domain} is verified and active.` : `${workspace.custom_domain} is waiting for DNS verification.`;
+    status.textContent = workspace.custom_domain_verified
+      ? `${workspace.custom_domain} ownership is verified. Confirm your hosting provider routes it and HTTPS is enabled before sharing.`
+      : `${workspace.custom_domain} is waiting for DNS ownership verification.`;
     instructions.hidden = Boolean(workspace.custom_domain_verified);
     verify.hidden = Boolean(workspace.custom_domain_verified);
-    if (!workspace.custom_domain_verified) instructions.innerHTML = `<strong>Add this DNS TXT record:</strong><div><span>Host</span><code>_eventnexus-verify.${escapeHtml(workspace.custom_domain)}</code></div><div><span>Value</span><code id="workspaceDomainTokenValue">Requesting verification value…</code></div><p>After saving the DNS record, wait for it to publish, then verify it here.</p>`;
+    if (!workspace.custom_domain_verified) instructions.innerHTML = `<strong>Verify this domain with DNS:</strong><div><span>TXT host</span><code>_eventnexus-verify.${escapeHtml(workspace.custom_domain)}</code></div><div><span>Value</span><code id="workspaceDomainTokenValue">Requesting verification value…</code></div><div id="workspaceCnameRow" hidden><span>CNAME to</span><code id="workspaceCnameTarget"></code></div><p>Add the TXT ownership record and point the domain to your hosting provider. DNS changes can take a few minutes.</p>`;
     if (!workspace.custom_domain_verified) {
       adminFetch("/workspace/domain-token").then(async (res) => {
         if (!res.ok) return;
         const data = await res.json();
         const token = document.getElementById("workspaceDomainTokenValue");
         if (token && data.txt_value) token.textContent = data.txt_value;
+        const cnameRow = document.getElementById("workspaceCnameRow");
+        const cnameTarget = document.getElementById("workspaceCnameTarget");
+        if (cnameRow && cnameTarget && data.cname_target) {
+          cnameTarget.textContent = data.cname_target;
+          cnameRow.hidden = false;
+        }
       }).catch(() => {});
     }
   }
@@ -954,9 +975,12 @@
     const workspace = await res.json();
     nameInput.value = workspace.name || "";
     document.getElementById("workspaceTaglineInput").value = workspace.tagline || "";
-    document.getElementById("workspaceLogoInput").value = workspace.logo_url || "";
+    document.getElementById("workspaceLogoInput").value = workspace.logo_url && !workspace.logo_url.startsWith("/api/workspace-logo/") ? workspace.logo_url : "";
     document.getElementById("workspaceColorInput").value = /^#[0-9a-fA-F]{6}$/.test(workspace.accent_color || "") ? workspace.accent_color : "#4f46e5";
-    const publicUrl = `${window.location.origin}/c/${encodeURIComponent(workspace.slug)}`;
+    document.getElementById("workspaceSlugInput").value = workspace.slug || "";
+    const publicUrl = workspace.custom_domain_verified
+      ? `https://${workspace.custom_domain}`
+      : `${window.location.origin}/c/${encodeURIComponent(workspace.slug)}`;
     document.getElementById("workspacePublicUrl").textContent = publicUrl;
     document.getElementById("openWorkspaceUrlBtn").href = publicUrl;
     document.getElementById("workspaceEventCount").textContent = workspace.event_count ?? 0;
@@ -1093,6 +1117,40 @@
     updateOfflineSyncUi();
 
     document.querySelector('[data-admin-view="workspace"]')?.addEventListener("click", loadWorkspaceSettings);
+    document.getElementById("workspaceAnalyticsDays")?.addEventListener("change", (event) => loadWorkspaceAnalytics(event.target.value));
+    document.getElementById("workspaceLogoFile")?.addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 1024 * 1024) {
+        event.target.value = "";
+        setInlineMessage("workspaceFormMsg", "Choose a PNG, JPEG, or WebP image up to 1 MB.", "error");
+        return;
+      }
+      const button = document.getElementById("workspaceSaveBtn");
+      button.disabled = true;
+      try {
+        const res = await adminFetch("/workspace/logo", { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Logo upload failed.");
+        document.getElementById("workspaceLogoInput").value = "";
+        renderWorkspaceLogo(`${data.logo_url}?v=${Date.now()}`);
+        setInlineMessage("workspaceFormMsg", "Workspace logo uploaded.", "success", 4000);
+      } catch (error) {
+        setInlineMessage("workspaceFormMsg", error.message || "Could not upload this logo.", "error");
+      } finally {
+        button.disabled = false;
+        event.target.value = "";
+      }
+    });
+    document.getElementById("removeWorkspaceLogoBtn")?.addEventListener("click", async () => {
+      const res = await adminFetch("/workspace/logo", { method: "DELETE" }).catch(() => null);
+      if (res?.ok) {
+        renderWorkspaceLogo("");
+        setInlineMessage("workspaceFormMsg", "Uploaded workspace logo removed.", "success", 4000);
+      } else {
+        setInlineMessage("workspaceFormMsg", "Could not remove the uploaded logo.", "error");
+      }
+    });
     document.getElementById("workspaceForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const button = document.getElementById("workspaceSaveBtn");
@@ -1120,6 +1178,132 @@
       } finally {
         button.disabled = false;
         button.textContent = "Save workspace profile";
+      }
+    });
+    document.getElementById("workspaceDomainForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("workspaceDomainSaveBtn");
+      button.disabled = true;
+      try {
+        const res = await adminFetch("/workspace/domain", { method: "PATCH", body: JSON.stringify({ domain: document.getElementById("workspaceDomainInput").value.trim() }) });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not save this domain.");
+        setInlineMessage("workspaceDomainStatus", data.domain ? "Domain saved. Add the TXT record below to verify ownership." : "Custom domain removed.", "success", 6000);
+        await loadWorkspaceSettings();
+      } catch (error) {
+        setInlineMessage("workspaceDomainStatus", error.message || "Could not save this domain.", "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById("workspaceSlugForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("workspaceSlugSaveBtn");
+      button.disabled = true;
+      try {
+        const res = await adminFetch("/workspace/slug", { method: "PATCH", body: JSON.stringify({ slug: document.getElementById("workspaceSlugInput").value.trim().toLowerCase() }) });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Could not update portal address.");
+        setInlineMessage("workspaceSlugMsg", "Portal address updated. Use the new link when sharing.", "success", 5000);
+        await loadWorkspaceSettings();
+      } catch (error) {
+        setInlineMessage("workspaceSlugMsg", error.message || "Could not update portal address.", "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById("verifyWorkspaceDomainBtn")?.addEventListener("click", async () => {
+      const button = document.getElementById("verifyWorkspaceDomainBtn");
+      button.disabled = true;
+      try {
+        const res = await adminFetch("/workspace/domain/verify", { method: "POST", body: JSON.stringify({}) });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Domain verification did not complete.");
+        setInlineMessage("workspaceDomainStatus", `${data.domain} ownership is verified. Confirm hosting and HTTPS before sharing.`, "success", 8000);
+        await loadWorkspaceSettings();
+      } catch (error) {
+        setInlineMessage("workspaceDomainStatus", error.message || "Could not verify this domain.", "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById("workspaceInviteForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("workspaceInviteSubmitBtn");
+      button.disabled = true;
+      button.textContent = "Sending invitation…";
+      try {
+        const res = await adminFetch("/workspace/invitations", { method: "POST", body: JSON.stringify({ name: document.getElementById("workspaceInviteNameInput").value.trim(), email: document.getElementById("workspaceInviteEmailInput").value.trim(), role: document.getElementById("workspaceInviteRoleInput").value }) });
+        const data = await res.json();
+        if (!res.ok && !data.success) throw new Error(data.error || "Could not create invitation.");
+        event.target.reset();
+        const message = data.delivery_status === "sent" ? "Secure invitation email sent. The link expires in 48 hours." : data.error || "Invitation created. Email delivery is not configured.";
+        setInlineMessage("workspaceTeamMsg", message, data.delivery_status === "failed" ? "error" : "success", 8000);
+        if (data.invite_url) {
+          const link = document.createElement("a");
+          link.href = data.invite_url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = "Open the invitation link";
+          link.style.marginLeft = "8px";
+          document.getElementById("workspaceTeamMsg")?.append(" ", link);
+        }
+        await loadWorkspaceTeam();
+      } catch (error) {
+        setInlineMessage("workspaceTeamMsg", error.message || "Could not send the invitation.", "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Invite teammate";
+      }
+    });
+    document.getElementById("workspaceTeamList")?.addEventListener("click", async (event) => {
+      const toggle = event.target.closest("[data-team-toggle]");
+      const resend = event.target.closest("[data-invite-resend]");
+      const revoke = event.target.closest("[data-invite-revoke]");
+      try {
+        if (toggle) {
+          const res = await adminFetch(`/workspace/team/${Number(toggle.dataset.teamToggle)}/toggle`, { method: "PATCH", body: JSON.stringify({}) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not change teammate access.");
+        } else if (resend) {
+          const res = await adminFetch(`/workspace/invitations/${Number(resend.dataset.inviteResend)}/resend`, { method: "POST", body: JSON.stringify({}) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not resend invitation.");
+          setInlineMessage("workspaceTeamMsg", "Invitation email resent. The previous link has been replaced.", "success", 5000);
+        } else if (revoke) {
+          const res = await adminFetch(`/workspace/invitations/${Number(revoke.dataset.inviteRevoke)}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not revoke invitation.");
+          setInlineMessage("workspaceTeamMsg", "Invitation revoked. Its link can no longer be used.", "success", 5000);
+        } else return;
+        await loadWorkspaceTeam();
+      } catch (error) {
+        setInlineMessage("workspaceTeamMsg", error.message || "Could not update team access.", "error");
+      }
+    });
+    document.getElementById("exportWorkspaceBtn")?.addEventListener("click", async () => {
+      const button = document.getElementById("exportWorkspaceBtn");
+      button.disabled = true;
+      button.textContent = "Preparing export…";
+      try {
+        const res = await adminFetch("/workspace/export");
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "Could not export workspace data.");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `eventnexus-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        document.getElementById("workspaceExportState").textContent = "Export downloaded securely.";
+      } catch (error) {
+        document.getElementById("workspaceExportState").textContent = error.message || "Could not prepare export.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Download workspace data";
       }
     });
     document.getElementById("copyWorkspaceUrlBtn")?.addEventListener("click", async () => {

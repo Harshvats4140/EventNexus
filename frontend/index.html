@@ -24,10 +24,9 @@
       <nav class="nav-links" aria-label="Main navigation">
         <a href="index.html" class="nav-link active">Discover</a>
         <a href="#events-directory" class="nav-link">Events</a>
-        <a href="#gallery" class="nav-link">Photos</a>
+        <a href="#gallery" class="nav-link">Gallery</a>
         <a href="#faq" class="nav-link">FAQ</a>
         <a href="#support" class="nav-link">Support</a>
-        <a href="admin.html" class="nav-link">Console</a>
       </nav>
 
       <div class="nav-actions">
@@ -39,15 +38,6 @@
           Find My Pass
         </button>
         <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme"></button>
-        <a href="admin.html" class="btn btn-dark btn-sm" aria-label="Organizer Console" title="Organizer Console">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
-            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
-            <rect width="7" height="9" x="14" y="12" rx="1"></rect>
-            <rect width="7" height="5" x="3" y="16" rx="1"></rect>
-          </svg>
-          Console
-        </a>
         <button type="button" class="btn-icon mobile-nav-trigger" id="mobilePublicMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="4" x2="20" y1="6" y2="6"></line>
@@ -62,10 +52,10 @@
   <nav class="mobile-nav-drawer" id="mobilePublicNav" aria-label="Mobile navigation">
     <a href="index.html">Discover</a>
     <a href="#events-directory">Upcoming Events</a>
-    <a href="#gallery">Event Photos</a>
+    <a href="#gallery">Gallery</a>
     <a href="#faq">FAQ</a>
     <a href="#support">Help &amp; Support</a>
-    <a href="admin.html">Organizer Console</a>
+    <button type="button" onclick="window.openPortalAuthModal && window.openPortalAuthModal('login')">Sign In / Manage Events</button>
   </nav>
 
   <!-- ================= HERO SECTION ================= -->
@@ -262,82 +252,82 @@
     <div class="container">
       <div class="band-header">
         <div>
-          <span class="section-kicker">COMMUNITY SHOWCASE</span>
-          <h2 id="galleryHeading">Moments captured across EventNexus.</h2>
-          <p>From packed campus keynotes and 24-hour hackathons to intimate builder workshops powered by Ascent Circle.</p>
+          <span class="section-kicker">EXPERIENCE GALLERY</span>
+          <h2 id="galleryHeading">Every kind of gathering, brought to life.</h2>
+          <p>From vibrant festivals, live concerts, and cultural showcases to workshops, conferences, and community mixers.</p>
         </div>
         <div class="filter-pills" id="galleryFilterPills" role="tablist" aria-label="Filter event photos">
-          <button type="button" class="filter-pill active" data-gallery-filter="all">All Photos</button>
-          <button type="button" class="filter-pill" data-gallery-filter="keynotes">Keynotes</button>
-          <button type="button" class="filter-pill" data-gallery-filter="hackathons">Hackathons</button>
+          <button type="button" class="filter-pill active" data-gallery-filter="all">All</button>
+          <button type="button" class="filter-pill" data-gallery-filter="festivals">Live &amp; Festivals</button>
+          <button type="button" class="filter-pill" data-gallery-filter="community">Community</button>
           <button type="button" class="filter-pill" data-gallery-filter="workshops">Workshops</button>
-          <button type="button" class="filter-pill" data-gallery-filter="venues">Venues</button>
+          <button type="button" class="filter-pill" data-gallery-filter="social">Social &amp; Culture</button>
         </div>
       </div>
 
       <div class="gallery-bento" id="eventGalleryGrid">
-        <article class="gallery-tile featured" data-gallery-cat="keynotes" data-photo-idx="0" tabindex="0" role="button" aria-label="Open Product Keynote photo">
-          <img src="assets/photos/community-crowd.jpg" alt="Main stage product keynote presentation to packed auditorium" loading="lazy">
+        <article class="gallery-tile featured" data-gallery-cat="festivals" data-photo-idx="0" tabindex="0" role="button" aria-label="Open Live Celebration photo">
+          <img src="assets/photos/community-crowd.jpg" alt="Celebratory festival crowd under bright confetti and stage lighting" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Keynote Stage</span>
+            <span class="gallery-tag">Live &amp; Festivals</span>
             <div class="gallery-caption">
-              <h3>Ascent Flagship Tech Summit</h3>
-              <p>Live product demos &amp; engineering keynotes with 400+ verified QR pass holders.</p>
+              <h3>Unforgettable Live Moments</h3>
+              <p>Fast QR entry and effortless ticketing for concerts, fests, and celebration nights.</p>
             </div>
           </div>
         </article>
 
-        <article class="gallery-tile tall" data-gallery-cat="hackathons" data-photo-idx="1" tabindex="0" role="button" aria-label="Open Hackathon photo">
-          <img src="assets/photos/hackathon-builders.jpg" alt="Developers and students collaborating in a modern hackathon hall" loading="lazy">
+        <article class="gallery-tile tall" data-gallery-cat="social" data-photo-idx="1" tabindex="0" role="button" aria-label="Open Social Gathering photo">
+          <img src="assets/photos/networking-mixer.jpg" alt="Guests enjoying a warm sunlit community dinner and social mixer" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Hackathon</span>
+            <span class="gallery-tag">Social Mixers</span>
             <div class="gallery-caption">
-              <h3>HackNexus 24-Hour Buildathon</h3>
-              <p>Squads formed via team invite codes shipping prototypes overnight.</p>
+              <h3>Warm Community Gatherings</h3>
+              <p>Bring people together over dinners, alumni meetups, and networking evenings.</p>
             </div>
           </div>
         </article>
 
-        <article class="gallery-tile" data-gallery-cat="workshops" data-photo-idx="2" tabindex="0" role="button" aria-label="Open Workshop photo">
-          <img src="assets/photos/workshop-design.jpg" alt="Hands-on coding and product design mentorship workshop" loading="lazy">
+        <article class="gallery-tile" data-gallery-cat="workshops" data-photo-idx="2" tabindex="0" role="button" aria-label="Open Creative Workshop photo">
+          <img src="assets/photos/workshop-design.jpg" alt="Focused hands-on creative workshop around a warm wooden table" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Hands-On Lab</span>
+            <span class="gallery-tag">Workshops</span>
             <div class="gallery-caption">
-              <h3>Builder &amp; Design Labs</h3>
-              <p>Small-cohort mentorship with instant attendance certificates.</p>
+              <h3>Creative Masterclasses</h3>
+              <p>Interactive sessions with capped seats, waitlists, and instant certificates.</p>
             </div>
           </div>
         </article>
 
-        <article class="gallery-tile" data-gallery-cat="keynotes" data-photo-idx="3" tabindex="0" role="button" aria-label="Open Speaker Q&A photo">
-          <img src="assets/photos/panel-speakers.jpg" alt="Stage microphone prepared for live speaker Q&A session" loading="lazy">
+        <article class="gallery-tile" data-gallery-cat="social" data-photo-idx="3" tabindex="0" role="button" aria-label="Open Cultural Talk photo">
+          <img src="assets/photos/panel-speakers.jpg" alt="Vibrant discussion and speaker session inside a colorful contemporary art gallery" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Live Q&amp;A</span>
+            <span class="gallery-tag">Arts &amp; Talks</span>
             <div class="gallery-caption">
-              <h3>Interactive Polls &amp; Q&amp;A</h3>
-              <p>Audience-upvoted questions answered live from the stage.</p>
+              <h3>Culture, Art &amp; Conversations</h3>
+              <p>Fireside chats, exhibitions, and live audience Q&amp;A sessions.</p>
             </div>
           </div>
         </article>
 
-        <article class="gallery-tile" data-gallery-cat="venues" data-photo-idx="4" tabindex="0" role="button" aria-label="Open Conference Venue photo">
-          <img src="assets/photos/networking-mixer.jpg" alt="Modern circular conference hall ready for roundtable networking" loading="lazy">
+        <article class="gallery-tile" data-gallery-cat="community" data-photo-idx="4" tabindex="0" role="button" aria-label="Open Community Hall Event photo">
+          <img src="assets/photos/hackathon-builders.jpg" alt="Bright modern venue hall with hosts on stage and engaged attendees" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Venue Ops</span>
+            <span class="gallery-tag">Campus &amp; Clubs</span>
             <div class="gallery-caption">
-              <h3>Roundtable &amp; Mixer Halls</h3>
-              <p>Printable 6-up QR lanyard badges &amp; sub-second check-in.</p>
+              <h3>Conferences &amp; Townhalls</h3>
+              <p>Seamless seating, team check-ins, and branded club portals.</p>
             </div>
           </div>
         </article>
 
-        <article class="gallery-tile featured" style="grid-column: span 12; min-height: 230px;" data-gallery-cat="venues" data-photo-idx="5" tabindex="0" role="button" aria-label="Open Summit Audience photo">
-          <img src="assets/photos/summit-keynote.jpg" alt="Engaged conference audience watching evening summit presentation" loading="lazy">
+        <article class="gallery-tile featured" style="grid-column: span 12; min-height: 230px;" data-gallery-cat="festivals" data-photo-idx="5" tabindex="0" role="button" aria-label="Open Concert Stage Lights photo">
+          <img src="assets/photos/summit-keynote.jpg" alt="Live concert stage illuminated in warm gold and magenta lights" loading="lazy">
           <div class="gallery-scrim">
-            <span class="gallery-tag">Community</span>
+            <span class="gallery-tag">Main Stage</span>
             <div class="gallery-caption">
-              <h3>Built for Campuses, Clubs &amp; Developer Communities</h3>
-              <p>Multi-club portals, FIFO waitlist auto-promotion, and real-time analytics — Powered by Ascent Circle.</p>
+              <h3>Designed for Events of Every Scale</h3>
+              <p>Whether hosting 20 guests or 2,000 attendees — EventNexus (Powered by Ascent Circle) keeps every detail in sync.</p>
             </div>
           </div>
         </article>
@@ -569,6 +559,7 @@
   <!-- ================= MULTI-COLUMN SAAS FOOTER ================= -->
   <footer class="site-footer saas-footer">
     <div class="container">
+      <div class="footer-free-banner"><div><span class="footer-free-kicker">EVENTNEXUS WORKSPACES</span><strong>Bring your community together. Keep every feature free.</strong><span>Event discovery, registration, team access, analytics, and QR check-in in one branded workspace.</span></div><a href="admin.html?signup=1" class="btn btn-primary">Create a free workspace <span aria-hidden="true">→</span></a></div>
       <div class="footer-grid">
         <div class="footer-col">
           <a href="index.html" class="brand brand-footer-lockup" style="margin-bottom:12px;">
