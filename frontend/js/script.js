@@ -12,14 +12,36 @@ const API_BASE = (() => {
   const { protocol, hostname, port } = window.location;
   if (protocol === "file:") return "http://localhost:2000/api";
   const isLocalHost = hostname === "localhost" || hostname === "127.0.0.1";
-  if (isLocalHost && port && port !== "2000") return "http://localhost:2000/api";
+  if (isLocalHost && port && port !== "2000") return `http://${hostname}:2000/api`;
   return "/api";
 })();
+const PUBLIC_APP_ORIGIN = API_BASE.replace(/\/api\/?$/, "") || window.location.origin;
+window.EVENTNEXUS_PUBLIC_ORIGIN = PUBLIC_APP_ORIGIN;
 const footerSystemStatusLink = document.getElementById("footerSystemStatusLink");
 if (footerSystemStatusLink) footerSystemStatusLink.href = `${API_BASE}/health`;
 
+// Preserve in-page #hash scrolling when <base href="/"> is active (e.g. /c/:slug portals)
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a) return;
+  const raw = a.getAttribute("href") || "";
+  if (raw.length <= 1) return;
+  const target = document.getElementById(raw.slice(1));
+  if (!target) return;
+  e.preventDefault();
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${raw}`);
+  } catch {}
+});
+
 const SESSION_TOKEN_KEY = "eventnexus_session_token";
 const REGISTRATION_SOURCE_KEY = "eventnexus_registration_source";
+try {
+  sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  localStorage.removeItem(SESSION_TOKEN_KEY);
+} catch {}
 (() => {
   try {
     const querySource = new URLSearchParams(window.location.search).get("utm_source") || new URLSearchParams(window.location.search).get("ref");
@@ -90,8 +112,10 @@ function escapeHtml(str) {
 }
 
 function getAuthToken() {
-  sessionStorage.removeItem(SESSION_TOKEN_KEY);
-  localStorage.removeItem(SESSION_TOKEN_KEY);
+  try {
+    sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {}
   return "";
 }
 

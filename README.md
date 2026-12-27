@@ -190,7 +190,7 @@ docker compose up -d --build
 | Public | `POST` | `/api/my-passes/cancel` | Self-service cancellation + waitlist auto-promotion |
 | Public | `GET/POST` | `/api/events/:id/reviews` | List or submit verified attendee star reviews |
 | Public | `GET` | `/api/events/:id/announcements` | Live organizer updates for an event |
-| Auth | `POST/GET` | `/api/admin/login`, `/me`, `/logout` | Signed `HttpOnly` cookie & Bearer session auth |
+| Auth | `POST/GET` | `/api/admin/login`, `/me`, `/logout` | Signed `HttpOnly` session cookie, same-origin write checks, and server-validated staff roles |
 | Admin | `POST/PUT/DELETE` | `/api/add-event`, `/update-event/:id`, `/delete-event/:id` | Event lifecycle management |
 | Admin | `GET` | `/api/all-data` | Full CRM directory (payments, promos, check-ins) |
 | Organizer | `GET/PATCH` | `/api/workspace` | Update workspace branding and retrieve its public portal link |
@@ -222,7 +222,7 @@ docker compose up -d --build
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No | Enable verified Razorpay checkout |
 | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | No | Enable verified Stripe Checkout |
 | `ADMIN_PASSWORD` | Yes | Organizer Console sign-in password |
-| `AUTH_SECRET` | Yes | 64-character random hex secret used to sign session tokens |
+| `AUTH_SECRET` | Yes | 64-character random hex secret used to sign the `HttpOnly` session cookie and protect reset-code hashes |
 | `CORS_ORIGINS` | No | Comma-separated allowed origins for split frontend/backend hosting |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | No | Optional SMTP credentials for transactional emails & announcements |
 

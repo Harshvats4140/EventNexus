@@ -98,8 +98,8 @@ async function getSessionEpoch() {
     const val = Math.max(1, Number(rows[0]?.setting_value || 1));
     cachedSessionEpoch = { value: val, checkedAt: Date.now() };
     return val;
-  } catch {
-    return cachedSessionEpoch.value;
+  } catch (err) {
+    throw new Error("Session revocation state is unavailable.", { cause: err });
   }
 }
 
@@ -170,7 +170,7 @@ app.use(
 app.use((req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
   const origin = req.headers.origin;
-  const hasSessionCookie = /(?:^|;\s*)eventnexus_session=/.test(req.headers.cookie || "");
+  const hasSessionCookie = /(?:^|;\s*)(?:eventnexus_session|eventra_session)=/.test(req.headers.cookie || "");
   if (!origin) {
     if (hasSessionCookie) return res.status(403).json({ success: false, error: "A same-origin request is required." });
     return next();
@@ -261,6 +261,11 @@ function createRateLimiter({ windowMs, max, message }) {
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 12, message: "Too many sign-in attempts." });
 const registerLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, message: "Registration rate limit reached." });
 const lookupLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30, message: "Too many lookup requests." });
+const noStore = (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
+  next();
+};
 
 // ===============================
 // AUDIT LOG HELPER
@@ -369,7 +374,12 @@ function requireRole(allowedRoles, resolveEventId = null) {
     if (!session) {
       return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to continue." });
     }
-    const minEpoch = await getSessionEpoch();
+    let minEpoch;
+    try {
+      minEpoch = await getSessionEpoch();
+    } catch {
+      return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+    }
     if (Number(session.epoch || 1) < minEpoch) {
       return res.status(401).json({ success: false, error: "Session revoked by platform administrator. Please sign in again." });
     }
@@ -558,21 +568,22 @@ app.get("/api/live", (req, res) => {
 });
 
 async function handleHealthCheck(req, res) {
-  const gateway = getGatewayConfig();
   const base = {
     service: "eventnexus",
     powered_by: "Ascent Circle",
     version: "2.0.0",
-    instance_id: process.env.INSTANCE_ID || `worker-${process.pid}`,
-    worker_pid: process.pid,
-    env: process.env.NODE_ENV || "development",
-    node: process.version,
-    mailer: mailer.isConfigured() ? "configured" : "disabled",
-    payments: gateway.provider,
-    memory_mb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     uptime_sec: Math.round(process.uptime()),
     timestamp: new Date().toISOString()
   };
+  if (!IS_PROD) {
+    base.env = process.env.NODE_ENV || "development";
+    base.node = process.version;
+    base.instance_id = process.env.INSTANCE_ID || `worker-${process.pid}`;
+    base.worker_pid = process.pid;
+    base.memory_mb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+    base.mailer = mailer.isConfigured() ? "configured" : "disabled";
+    base.payments = getGatewayConfig().provider;
+  }
 
   try {
     await pingDatabase();
@@ -620,7 +631,7 @@ async function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
 async function handleLogin(req, res) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
-  const rememberMe = Boolean(req.body?.remember_me);
+  const rememberMe = req.body?.remember_me === true;
 
   if (!email || !EMAIL_RE.test(email)) {
     return res.status(400).json({ success: false, error: "Please enter a valid email address and password." });
@@ -681,18 +692,22 @@ async function handleLogin(req, res) {
 
   LOGIN_FAILURES.delete(lockKey);
   logAudit("ADMIN_LOGIN", "session", sessionPayload.staff_id || null, `${sessionPayload.name} (${sessionPayload.role}) signed in`, sessionPayload.email);
-  return issueAuthResponse(req, res, sessionPayload, rememberMe);
+  try {
+    return await issueAuthResponse(req, res, sessionPayload, rememberMe);
+  } catch {
+    return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+  }
 }
 
-app.post("/api/admin/login", loginLimiter, handleLogin);
-app.post("/api/auth/login", loginLimiter, handleLogin);
+app.post("/api/admin/login", loginLimiter, noStore, handleLogin);
+app.post("/api/auth/login", loginLimiter, noStore, handleLogin);
 
-app.post("/api/auth/signup", loginLimiter, async (req, res) => {
+app.post("/api/auth/signup", loginLimiter, noStore, async (req, res) => {
   const name = String(req.body?.name || "").trim().slice(0, 100);
   const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
   const password = String(req.body?.password || "");
   const workspaceName = String(req.body?.workspace_name || "").trim().slice(0, 120);
-  const rememberMe = Boolean(req.body?.remember_me);
+  const rememberMe = req.body?.remember_me === true;
 
   if (name.length < 2) {
     return res.status(400).json({ success: false, error: "Please enter your full name (at least 2 characters)." });
@@ -733,10 +748,10 @@ app.post("/api/auth/signup", loginLimiter, async (req, res) => {
     logAudit("ORGANIZER_SIGNUP", "staff", ins.insertId, `${name} (${email}) registered as organizer`, email);
     mailer.sendWelcomeOrganizer({ name, email }).catch(() => {});
 
-    return issueAuthResponse(
+    return await issueAuthResponse(
       req,
       res,
-      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubRes.insertId, workspace_slug: workspaceSlug },
+      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubRes.insertId, auth_version: 1, workspace_slug: workspaceSlug },
       rememberMe
     );
   } catch (err) {
@@ -752,6 +767,8 @@ app.post("/api/auth/signup", loginLimiter, async (req, res) => {
 });
 
 app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
   const email = String(req.body?.email || "").trim().toLowerCase();
   if (!EMAIL_RE.test(email)) {
     return res.status(400).json({ success: false, error: "Enter a valid email address." });
@@ -764,15 +781,12 @@ app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
     );
 
     if (rows.length === 0) {
-      return res.json({
-        success: true,
-        message: "If an organizer account exists for that email, a 6-digit password reset code has been sent."
-      });
+      return res.json({ success: true, message: "If an active account exists for that email, reset instructions have been sent." });
     }
 
     const staff = rows[0];
     const code = String(crypto.randomInt(100000, 1000000));
-    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+    const codeHash = crypto.createHmac("sha256", AUTH_SECRET).update(`${staff.staff_id}:${code}`).digest("hex");
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     await db.query("UPDATE password_resets SET used = 1 WHERE staff_id = ? AND used = 0", [staff.staff_id]);
@@ -790,13 +804,7 @@ app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
 
     logAudit("PASSWORD_RESET_REQUESTED", "staff", staff.staff_id, `Reset code issued for ${staff.email}`, staff.email);
 
-    const payload = {
-      success: true,
-      emailed,
-      message: emailed
-        ? "A 6-digit reset code has been emailed to you (valid for 15 minutes)."
-        : "Reset code generated (valid for 15 minutes)."
-    };
+    const payload = { success: true, message: "If an active account exists for that email, reset instructions have been sent." };
     if (!IS_PROD && !emailed) {
       payload.dev_reset_code = code;
       payload.message = "SMTP is not configured in development mode — use the dev verification code shown below.";
@@ -809,6 +817,8 @@ app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
 });
 
 app.post("/api/auth/reset-password", loginLimiter, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
   const email = String(req.body?.email || "").trim().toLowerCase();
   const code = String(req.body?.code || "").trim();
   const newPassword = String(req.body?.new_password || "");
@@ -820,33 +830,49 @@ app.post("/api/auth/reset-password", loginLimiter, async (req, res) => {
     return res.status(400).json({ success: false, error: "New password must be between 12 and 256 characters." });
   }
 
+  let conn;
   try {
-    const [rows] = await db.query(
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
       `SELECT * FROM password_resets
        WHERE LOWER(email) = ? AND used = 0 AND expires_at >= NOW()
-       ORDER BY reset_id DESC LIMIT 1`,
+       ORDER BY reset_id DESC LIMIT 1 FOR UPDATE`,
       [email]
     );
     if (rows.length === 0) {
+      await conn.rollback();
       return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
     }
 
     const record = rows[0];
-    const candidateHash = Buffer.from(crypto.createHash("sha256").update(code).digest("hex"), "utf8");
+    if (Number(record.attempt_count || 0) >= 5) {
+      await conn.query("UPDATE password_resets SET used = 1 WHERE reset_id = ?", [record.reset_id]);
+      await conn.commit();
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
+    }
+    const candidateHash = Buffer.from(crypto.createHmac("sha256", AUTH_SECRET).update(`${record.staff_id}:${code}`).digest("hex"), "utf8");
     const expectedHash = Buffer.from(String(record.code_hash), "utf8");
     if (candidateHash.length !== expectedHash.length || !crypto.timingSafeEqual(candidateHash, expectedHash)) {
-      return res.status(400).json({ success: false, error: "Incorrect 6-digit verification code." });
+      const attempts = Number(record.attempt_count || 0) + 1;
+      await conn.query("UPDATE password_resets SET attempt_count = ?, used = ? WHERE reset_id = ?", [attempts, attempts >= 5 ? 1 : 0, record.reset_id]);
+      await conn.commit();
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
     }
 
     const newHash = hashStaffPassword(newPassword);
-    await db.query("UPDATE staff_users SET password_hash = ? WHERE staff_id = ?", [newHash, record.staff_id]);
-    await db.query("UPDATE password_resets SET used = 1 WHERE reset_id = ?", [record.reset_id]);
+    await conn.query("UPDATE staff_users SET password_hash = ?, auth_version = auth_version + 1 WHERE staff_id = ?", [newHash, record.staff_id]);
+    await conn.query("UPDATE password_resets SET used = 1 WHERE staff_id = ?", [record.staff_id]);
+    await conn.commit();
 
     logAudit("PASSWORD_RESET_COMPLETED", "staff", record.staff_id, `Password reset completed for ${email}`, email);
     return res.json({ success: true, message: "Password updated! You can now sign in with your new password." });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     console.error("Reset password error:", err);
     return res.status(500).json({ success: false, error: "Failed to reset password." });
+  } finally {
+    conn?.release();
   }
 });
 
@@ -870,18 +896,58 @@ app.post("/api/auth/change-password", requireStaff, async (req, res) => {
       return res.status(401).json({ success: false, error: "Current password is incorrect." });
     }
     const newHash = hashStaffPassword(newPassword);
-    await db.query("UPDATE staff_users SET password_hash = ? WHERE staff_id = ?", [newHash, req.admin.staff_id]);
+    const [updated] = await db.query(
+      "UPDATE staff_users SET password_hash = ?, auth_version = auth_version + 1 WHERE staff_id = ? AND auth_version = ?",
+      [newHash, req.admin.staff_id, Number(req.admin.auth_version || 1)]
+    );
+    if (!updated.affectedRows) return res.status(409).json({ success: false, error: "Your account changed during this request. Sign in again and retry." });
     logAudit("PASSWORD_CHANGED", "staff", req.admin.staff_id, `${req.admin.email} updated account password`, req.admin.email);
-    return res.json({ success: true, message: "Your password has been changed successfully." });
+    return await issueAuthResponse(req, res, {
+      role: req.admin.role,
+      name: req.admin.name,
+      email: req.admin.email,
+      staff_id: req.admin.staff_id,
+      club_id: req.admin.club_id,
+      auth_version: Number(req.admin.auth_version || 1) + 1
+    }, Boolean(req.admin.remember_me));
   } catch (err) {
     console.error("Change password error:", err);
     return res.status(500).json({ success: false, error: "Could not change password." });
   }
 });
 
-function handleAuthMe(req, res) {
-  const session = verifySessionToken(extractAuthToken(req));
-  const role = normalizeRole(session?.role);
+async function handleAuthMe(req, res) {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
+  let session = verifySessionToken(extractAuthToken(req));
+  let role = normalizeRole(session?.role);
+  if (session) {
+    try {
+      if (Number(session.epoch || 1) < await getSessionEpoch()) session = null;
+    } catch {
+      return res.status(503).json({ authenticated: false, error: "Authentication is temporarily unavailable." });
+    }
+  }
+  if (session?.staff_id) {
+    try {
+      const [rows] = await db.query(
+        "SELECT staff_id, name, email, role, club_id, active, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
+        [session.staff_id]
+      );
+      const staff = rows[0];
+      if (!staff || !staff.active || Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
+        session = null;
+      } else {
+        role = normalizeRole(staff.role);
+        session = { ...session, ...staff, role };
+      }
+    } catch {
+      return res.status(503).json({ authenticated: false, error: "Authentication is temporarily unavailable." });
+    }
+  } else if (session && (role !== "super_admin" || String(session.email || "").toLowerCase() !== ADMIN_EMAIL)) {
+    session = null;
+  }
+  if (!session) role = "";
   res.json({
     authenticated: Boolean(session && role),
     role: role || null,
@@ -897,12 +963,14 @@ app.get("/api/auth/me", handleAuthMe);
 
 app.post("/api/admin/logout", (req, res) => {
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`);
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${IS_PROD ? "None" : "Lax"}; Path=/; Max-Age=0${secureAttr}`);
   res.json({ success: true });
 });
 app.post("/api/auth/logout", (req, res) => {
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`);
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${IS_PROD ? "None" : "Lax"}; Path=/; Max-Age=0${secureAttr}`);
   res.json({ success: true });
 });
 
@@ -2732,6 +2800,8 @@ app.get("/platform-admin", (req, res) => res.sendFile(path.join(__dirname, "../f
 app.get("/invite", (req, res) => res.sendFile(path.join(__dirname, "../frontend/invite.html")));
 app.get("/events", (req, res) => res.sendFile(path.join(__dirname, "../frontend/events.html")));
 app.get("/booking", (req, res) => res.sendFile(path.join(__dirname, "../frontend/booking.html")));
+app.get("/privacy", (req, res) => res.sendFile(path.join(__dirname, "../frontend/privacy.html")));
+app.get("/terms", (req, res) => res.sendFile(path.join(__dirname, "../frontend/terms.html")));
 app.get("/discover", (req, res) => res.sendFile(path.join(__dirname, "../frontend/index.html")));
 app.get("/c/:slug", (req, res) => {
   // Inject <base href="/"> so relative CSS, JS, logo, and gallery asset paths resolve cleanly under /c/:slug

@@ -112,7 +112,7 @@
         if (!matched) {
           activeClubId = "workspace-not-found";
           window._activeClubFilter = activeClubId;
-          strip.innerHTML = `<div class="club-portal-banner"><div><small>COMMUNITY PORTAL</small><strong>Workspace not found</strong><p>This workspace link may have changed. Browse all public events instead.</p></div><a href="/" class="btn btn-secondary btn-sm">Browse all events</a></div>`;
+          strip.innerHTML = `<div class="club-portal-banner"><div><small>COMMUNITY PORTAL</small><strong>Workspace not found</strong><p>This workspace link may have changed. Browse all public events instead.</p></div><a href="index.html" class="btn btn-secondary btn-sm">Browse all events</a></div>`;
           if (typeof renderPortalView === "function") renderPortalView();
           return;
         }
@@ -670,7 +670,8 @@
   // =========================================================================
   window.applyStaffRoleUi = function (role, name) {
     const cleanRole = role || "super_admin";
-    const platformTools = new URLSearchParams(window.location.search).get("platformTools") === "1";
+    const qs = new URLSearchParams(window.location.search);
+    const platformTools = qs.get("platformTools") === "1" || Boolean(qs.get("manage")) || qs.get("create") === "1";
     if (cleanRole === "super_admin" && document.body.dataset.page === "admin" && !platformTools) {
       window.location.replace("platform-admin.html");
       return;
@@ -1017,9 +1018,10 @@
     document.getElementById("workspaceLogoInput").value = workspace.logo_url && !workspace.logo_url.startsWith("/api/workspace-logo/") ? workspace.logo_url : "";
     document.getElementById("workspaceColorInput").value = /^#[0-9a-fA-F]{6}$/.test(workspace.accent_color || "") ? workspace.accent_color : "#4f46e5";
     document.getElementById("workspaceSlugInput").value = workspace.slug || "";
+    const appOrigin = (window.EVENTNEXUS_PUBLIC_ORIGIN || window.location.origin).replace(/\/$/, "");
     const publicUrl = workspace.custom_domain_verified
       ? `https://${workspace.custom_domain}`
-      : `${window.location.origin}/c/${encodeURIComponent(workspace.slug)}`;
+      : `${appOrigin}/c/${encodeURIComponent(workspace.slug)}`;
     document.getElementById("workspacePublicUrl").textContent = publicUrl;
     document.getElementById("openWorkspaceUrlBtn").href = publicUrl;
     document.getElementById("workspaceEventCount").textContent = workspace.event_count ?? 0;
@@ -1115,7 +1117,7 @@
               <div style="display:flex; align-items:center; gap:10px;">
                 <span class="club-dot" style="width:12px; height:12px; background:${escapeHtml(c.accent_color)};"></span>
                 <div>
-                  <strong>${escapeHtml(c.name)}</strong> <a href="/c/${escapeHtml(c.slug)}" target="_blank" class="mono" style="font-size:12px; color:var(--accent); margin-left:6px;">/c/${escapeHtml(c.slug)} ↗</a>
+                  <strong>${escapeHtml(c.name)}</strong> <a href="${(window.EVENTNEXUS_PUBLIC_ORIGIN || "").replace(/\/$/, "")}/c/${escapeHtml(c.slug)}" target="_blank" rel="noopener noreferrer" class="mono" style="font-size:12px; color:var(--accent); margin-left:6px;">/c/${escapeHtml(c.slug)} ↗</a>
                   <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(c.tagline || "")} (${c.event_count || 0} events)</div>
                 </div>
               </div>

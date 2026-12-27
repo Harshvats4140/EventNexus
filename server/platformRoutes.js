@@ -218,7 +218,7 @@ function createPlatformRouter({ db, requireRole, logAudit, apiCache, bumpSession
     }
     try {
       const hash = hashStaffPassword(newPassword);
-      const [result] = await db.query("UPDATE staff_users SET password_hash = ? WHERE staff_id = ?", [hash, id]);
+      const [result] = await db.query("UPDATE staff_users SET password_hash = ?, auth_version = auth_version + 1 WHERE staff_id = ?", [hash, id]);
       if (!result.affectedRows) return res.status(404).json({ success: false, error: "Account not found." });
       logAudit("ADMIN_PASSWORD_RESET", "staff", id, `Super Admin reset password for account #${id}`, req.admin.email || req.admin.name);
       res.json({ success: true });

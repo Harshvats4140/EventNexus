@@ -270,6 +270,7 @@ async function ensureSchemaUpgrades() {
       role ENUM('super_admin','organizer','volunteer') NOT NULL DEFAULT 'volunteer',
       club_id INT DEFAULT NULL,
       active TINYINT(1) NOT NULL DEFAULT 1,
+      auth_version INT UNSIGNED NOT NULL DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -374,6 +375,7 @@ async function ensureSchemaUpgrades() {
       code_hash VARCHAR(128) NOT NULL,
       expires_at DATETIME NOT NULL,
       used TINYINT(1) NOT NULL DEFAULT 0,
+      attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_password_resets_email (email, used, expires_at),
       FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
@@ -409,6 +411,8 @@ async function ensureSchemaUpgrades() {
     { table: "clubs", column: "custom_domain", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain VARCHAR(253) DEFAULT NULL AFTER logo_mime" },
     { table: "clubs", column: "custom_domain_verified", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER custom_domain" },
     { table: "clubs", column: "custom_domain_token", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_token VARCHAR(64) DEFAULT NULL AFTER custom_domain_verified" },
+    { table: "staff_users", column: "auth_version", ddl: "ALTER TABLE staff_users ADD COLUMN auth_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER active" },
+    { table: "password_resets", column: "attempt_count", ddl: "ALTER TABLE password_resets ADD COLUMN attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER used" },
     { table: "events", column: "event_time", ddl: "ALTER TABLE events ADD COLUMN event_time VARCHAR(20) NOT NULL DEFAULT '10:00' AFTER event_date" },
     { table: "events", column: "category", ddl: "ALTER TABLE events ADD COLUMN category VARCHAR(60) NOT NULL DEFAULT 'General' AFTER location" },
     { table: "events", column: "cover_url", ddl: "ALTER TABLE events ADD COLUMN cover_url VARCHAR(500) DEFAULT NULL AFTER category" },

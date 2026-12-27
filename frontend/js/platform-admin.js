@@ -4,9 +4,10 @@
     if (typeof override === "string" && override) return override.replace(/\/$/, "");
     const { protocol, hostname, port } = window.location;
     if (protocol === "file:") return "http://localhost:2000/api";
-    if ((hostname === "localhost" || hostname === "127.0.0.1") && port && port !== "2000") return "http://localhost:2000/api";
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && port && port !== "2000") return `http://${hostname}:2000/api`;
     return "/api";
   })();
+  const PUBLIC_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
   const TOKEN_KEY = "eventnexus_session_token";
   const state = {
     events: [],
@@ -39,7 +40,12 @@
 
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
-  const token = () => sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || "";
+  const clearLegacyTokens = () => {
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {}
+  };
 
   const formatDate = (value) => {
     if (!value) return "—";
@@ -134,12 +140,10 @@
 
   async function api(path, options = {}) {
     const headers = { ...(options.headers || {}) };
-    if (token()) headers.Authorization = `Bearer ${token()}`;
     if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
     const response = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: "include" });
     if (response.status === 401 && path !== "/admin/login") {
-      sessionStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(TOKEN_KEY);
+      clearLegacyTokens();
       $("platformApp").hidden = true;
       $("platformAuthGate").classList.remove("hidden");
       throw new Error("Your session ended. Sign in again to continue.");
@@ -220,7 +224,7 @@
           const events = Number(w.event_count || 0);
           const staff = workspaceStaff.get(Number(w.club_id)) || 0;
           const canDelete = events === 0 && staff === 0;
-          return `<tr><td><strong>${escapeHtml(w.name)}</strong><div class="cell-secondary">${escapeHtml(w.tagline || "")}</div></td><td><a href="/c/${encodeURIComponent(w.slug)}" target="_blank" rel="noopener noreferrer">/c/${escapeHtml(w.slug)} ↗</a></td><td>${events.toLocaleString()}</td><td>${staff.toLocaleString()}</td><td>${escapeHtml(formatDate(w.created_at))}</td><td><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-edit-workspace="${Number(w.club_id)}">Edit</button>${canDelete ? `<button class="btn btn-secondary btn-sm danger" type="button" data-delete-workspace="${Number(w.club_id)}">Delete</button>` : ""}</div></td></tr>`;
+          return `<tr><td><strong>${escapeHtml(w.name)}</strong><div class="cell-secondary">${escapeHtml(w.tagline || "")}</div></td><td><a href="${PUBLIC_ORIGIN}/c/${encodeURIComponent(w.slug)}" target="_blank" rel="noopener noreferrer">/c/${escapeHtml(w.slug)} ↗</a></td><td>${events.toLocaleString()}</td><td>${staff.toLocaleString()}</td><td>${escapeHtml(formatDate(w.created_at))}</td><td><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-edit-workspace="${Number(w.club_id)}">Edit</button>${canDelete ? `<button class="btn btn-secondary btn-sm danger" type="button" data-delete-workspace="${Number(w.club_id)}">Delete</button>` : ""}</div></td></tr>`;
         }).join("")
       : `<tr><td colspan="6" class="platform-empty">No workspaces found.</td></tr>`;
 
@@ -467,12 +471,7 @@
         window.location.replace("admin.html");
         return;
       }
-      if (data.token) {
-        sessionStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(TOKEN_KEY);
-        const store = $("platformAdminRemember").checked ? localStorage : sessionStorage;
-        store.setItem(TOKEN_KEY, data.token);
-      }
+      clearLegacyTokens();
       $("platformAdminPassword").value = "";
       await openPlatformConsole(data);
     } catch (error) {
@@ -567,6 +566,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    clearLegacyTokens();
     $("platformLoginForm").addEventListener("submit", handleLogin);
     $("platformTogglePass")?.addEventListener("click", () => {
       const inp = $("platformAdminPassword");
@@ -575,8 +575,7 @@
     $("platformRefreshBtn").addEventListener("click", loadData);
     $("platformLogoutBtn").addEventListener("click", async () => {
       try { await api("/admin/logout", { method: "POST" }); } catch {}
-      sessionStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(TOKEN_KEY);
+      clearLegacyTokens();
       window.location.replace("index.html");
     });
 
@@ -780,8 +779,7 @@
       try {
         const res = await readJson(await api("/platform/sessions/revoke-all", { method: "POST" }));
         setMessage(res.message || "All active sessions revoked.", "success");
-        sessionStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(TOKEN_KEY);
+        clearLegacyTokens();
         setTimeout(() => window.location.reload(), 1200);
       } catch (err) { setMessage(err.message, "error"); }
     });

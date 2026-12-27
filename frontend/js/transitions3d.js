@@ -21,8 +21,12 @@
     "index.html": 0,
     "": 0,
     "events.html": 1,
+    "privacy.html": 1,
+    "terms.html": 1,
+    "invite.html": 1,
     "booking.html": 2,
-    "admin.html": 3
+    "admin.html": 3,
+    "platform-admin.html": 3
   };
 
   const NAV_DIR_KEY = "eventnexus_nav_3d_dir";
@@ -183,6 +187,7 @@
         return;
       }
       if (dest.origin !== window.location.origin) return;
+      if (dest.pathname.startsWith("/api/")) return;
       if (dest.pathname === window.location.pathname && dest.search === window.location.search) return;
 
       e.preventDefault();

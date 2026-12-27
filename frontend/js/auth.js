@@ -21,7 +21,7 @@
     const { protocol, hostname, port } = window.location;
     if (protocol === "file:") return "http://localhost:2000/api";
     if ((hostname === "localhost" || hostname === "127.0.0.1") && port && port !== "2000") {
-      return "http://localhost:2000/api";
+      return `http://${hostname}:2000/api`;
     }
     return "/api";
   }
@@ -31,8 +31,10 @@
   }
 
   function clearStoredToken() {
-    sessionStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(TOKEN_KEY);
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {}
   }
 
   function readToken() {

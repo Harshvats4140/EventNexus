@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS staff_users (
   role ENUM('super_admin', 'organizer', 'volunteer') NOT NULL DEFAULT 'volunteer',
   club_id INT DEFAULT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
+  auth_version INT UNSIGNED NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_staff_email (email),
   CONSTRAINT fk_staff_club FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE SET NULL
@@ -308,6 +309,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
   code_hash VARCHAR(128) NOT NULL,
   expires_at DATETIME NOT NULL,
   used TINYINT(1) NOT NULL DEFAULT 0,
+  attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_password_resets_email (email, used, expires_at),
   CONSTRAINT fk_password_resets_staff FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
