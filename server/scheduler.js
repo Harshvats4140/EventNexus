@@ -2,12 +2,18 @@
  * Automated Event Reminder & Post-Event Drip Scheduler
  * Sends deduplicated 24h, 1h, and post-event certificate/review emails.
  */
+const crypto = require("crypto");
 
 async function runReminderCycle(db, mailer, publicBaseUrl = "") {
   const stats = { checked: 0, sent_24h: 0, sent_1h: 0, sent_post: 0, mailerConfigured: mailer.isConfigured() };
   if (!mailer.isConfigured()) return stats;
 
-  const base = (publicBaseUrl || process.env.PUBLIC_APP_URL || "http://localhost:2000").replace(/\/$/, "");
+  const configuredBase = publicBaseUrl || process.env.PUBLIC_APP_URL || "";
+  if (process.env.NODE_ENV === "production" && !configuredBase) {
+    console.error("[scheduler] PUBLIC_APP_URL is required in production; reminder links were not sent.");
+    return stats;
+  }
+  const base = (configuredBase || "http://localhost:2000").replace(/\/$/, "");
   const now = Date.now();
 
   try {
@@ -40,11 +46,24 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
 
       if (!targetType) continue;
 
-      const [existing] = await db.query(
-        "SELECT reminder_id FROM reminder_logs WHERE reg_id = ? AND reminder_type = ?",
-        [row.reg_id, targetType]
+      // Claim the unique reminder slot before sending so separate app replicas
+      // cannot both deliver the same message. A stale claim can be recovered.
+      const claimToken = crypto.randomUUID();
+      const [claim] = await db.query(
+        "INSERT IGNORE INTO reminder_logs (reg_id, reminder_type, status, claimed_at, claim_token) VALUES (?, ?, 'sending', NOW(), ?)",
+        [row.reg_id, targetType, claimToken]
       );
-      if (existing.length > 0) continue;
+      let ownsClaim = claim.affectedRows === 1;
+      if (!ownsClaim) {
+        const [reclaimed] = await db.query(
+          `UPDATE reminder_logs SET claimed_at = NOW(), claim_token = ?
+           WHERE reg_id = ? AND reminder_type = ? AND status = 'sending'
+             AND claimed_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)`,
+          [claimToken, row.reg_id, targetType]
+        );
+        ownsClaim = reclaimed.affectedRows === 1;
+      }
+      if (!ownsClaim) continue;
 
       try {
         if (targetType === "post_event") {
@@ -67,13 +86,20 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
           else stats.sent_24h++;
         }
 
-        await db.query(
-          "INSERT IGNORE INTO reminder_logs (reg_id, reminder_type) VALUES (?, ?)",
-          [row.reg_id, targetType]
-        );
       } catch (err) {
+        await db.query(
+          "DELETE FROM reminder_logs WHERE reg_id = ? AND reminder_type = ? AND status = 'sending' AND claim_token = ?",
+          [row.reg_id, targetType, claimToken]
+        ).catch((deleteErr) => console.error("[scheduler] Could not release reminder claim:", deleteErr.message));
         console.error(`[scheduler] Failed ${targetType} email for reg #${row.reg_id}:`, err.message);
+        continue;
       }
+
+      await db.query(
+        `UPDATE reminder_logs SET status = 'sent', sent_at = NOW(), claimed_at = NULL, claim_token = NULL
+         WHERE reg_id = ? AND reminder_type = ? AND status = 'sending' AND claim_token = ?`,
+        [row.reg_id, targetType, claimToken]
+      ).catch((err) => console.error(`[scheduler] Could not mark ${targetType} email as sent for reg #${row.reg_id}:`, err.message));
     }
   } catch (err) {
     console.error("[scheduler] Cycle error:", err.message);
@@ -84,10 +110,20 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
 
 function startReminderScheduler(db, mailer) {
   const intervalMs = 15 * 60 * 1000; // Every 15 minutes
+  let running = false;
+  let activeCycle = null;
   const timer = setInterval(() => {
-    runReminderCycle(db, mailer).catch(() => {});
+    if (running) return;
+    running = true;
+    activeCycle = runReminderCycle(db, mailer)
+      .catch((err) => console.error("[scheduler] Scheduled cycle failed:", err.message))
+      .finally(() => { running = false; activeCycle = null; });
   }, intervalMs);
   timer.unref();
+  timer.stop = async () => {
+    clearInterval(timer);
+    if (activeCycle) await activeCycle;
+  };
   return timer;
 }
 

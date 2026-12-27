@@ -4,10 +4,14 @@ const mysql = require("mysql2");
 const crypto = require("crypto");
 
 function buildPoolConfig() {
+  const positiveInt = (rawValue, fallback, max) => {
+    const value = Number(rawValue);
+    return Number.isInteger(value) && value > 0 ? Math.min(value, max) : fallback;
+  };
   const base = {
     waitForConnections: true,
-    connectionLimit: Number(process.env.DB_POOL_LIMIT) || 10,
-    queueLimit: 0,
+    connectionLimit: positiveInt(process.env.DB_POOL_LIMIT, 10, 100),
+    queueLimit: positiveInt(process.env.DB_QUEUE_LIMIT, 100, 10000),
     enableKeepAlive: true,
     keepAliveInitialDelay: 0
   };
@@ -322,8 +326,22 @@ async function ensureSchemaUpgrades() {
       reg_id INT NOT NULL,
       reminder_type ENUM('24h','1h','post_event') NOT NULL,
       sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      status ENUM('sending','sent') NOT NULL DEFAULT 'sent',
+      claimed_at DATETIME DEFAULT NULL,
+      claim_token VARCHAR(64) DEFAULT NULL,
       UNIQUE KEY uq_reminder_reg_type (reg_id, reminder_type),
       FOREIGN KEY (reg_id) REFERENCES registrations(reg_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS password_resets (
+      reset_id INT AUTO_INCREMENT PRIMARY KEY,
+      staff_id INT NOT NULL,
+      email VARCHAR(120) NOT NULL,
+      code_hash VARCHAR(128) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      used TINYINT(1) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_password_resets_email (email, used, expires_at),
+      FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
   ];
 
@@ -351,12 +369,20 @@ async function ensureSchemaUpgrades() {
     { table: "registrations", column: "custom_answers_json", ddl: "ALTER TABLE registrations ADD COLUMN custom_answers_json TEXT DEFAULT NULL AFTER team_id" },
     { table: "registrations", column: "gateway_provider", ddl: "ALTER TABLE registrations ADD COLUMN gateway_provider VARCHAR(30) DEFAULT NULL AFTER paid_at" },
     { table: "registrations", column: "gateway_order_id", ddl: "ALTER TABLE registrations ADD COLUMN gateway_order_id VARCHAR(120) DEFAULT NULL AFTER gateway_provider" },
-    { table: "registrations", column: "gateway_payment_id", ddl: "ALTER TABLE registrations ADD COLUMN gateway_payment_id VARCHAR(120) DEFAULT NULL AFTER gateway_order_id" }
+    { table: "registrations", column: "gateway_payment_id", ddl: "ALTER TABLE registrations ADD COLUMN gateway_payment_id VARCHAR(120) DEFAULT NULL AFTER gateway_order_id" },
+    { table: "reminder_logs", column: "status", ddl: "ALTER TABLE reminder_logs ADD COLUMN status ENUM('sending','sent') NOT NULL DEFAULT 'sent' AFTER sent_at" },
+    { table: "reminder_logs", column: "claimed_at", ddl: "ALTER TABLE reminder_logs ADD COLUMN claimed_at DATETIME DEFAULT NULL AFTER status" },
+    { table: "reminder_logs", column: "claim_token", ddl: "ALTER TABLE reminder_logs ADD COLUMN claim_token VARCHAR(64) DEFAULT NULL AFTER claimed_at" }
   ];
 
   try {
     const conn = await db.getConnection();
+    let schemaLockAcquired = false;
     try {
+      const [lockRows] = await conn.query("SELECT GET_LOCK('eventnexus_schema_upgrade', 60) AS acquired");
+      schemaLockAcquired = Number(lockRows[0]?.acquired) === 1;
+      if (!schemaLockAcquired) throw new Error("Timed out waiting for the database schema upgrade lock.");
+
       await normalizeLegacyTableNames(conn, dbName);
       for (const ddl of baseTables) {
         await conn.query(ddl);
@@ -409,7 +435,29 @@ async function ensureSchemaUpgrades() {
       await ensureIndex(conn, dbName, "announcements", "idx_announcements_event_created", ["event_id", "created_at"]);
       await ensureIndex(conn, dbName, "reviews", "idx_reviews_event_created", ["event_id", "created_at"]);
       await ensureIndex(conn, dbName, "audit_logs", "idx_audit_created", ["created_at", "log_id"]);
+      await conn.query("UPDATE registrations SET gateway_payment_id = NULL WHERE gateway_payment_id = ''");
+      const [duplicateGatewayPayments] = await conn.query(
+        `SELECT gateway_payment_id, MIN(reg_id) AS keep_reg_id
+         FROM registrations
+         WHERE gateway_payment_id IS NOT NULL
+         GROUP BY gateway_payment_id
+         HAVING COUNT(*) > 1`
+      );
+      for (const duplicate of duplicateGatewayPayments) {
+        await conn.query(
+          "UPDATE registrations SET gateway_payment_id = NULL WHERE gateway_payment_id = ? AND reg_id <> ?",
+          [duplicate.gateway_payment_id, duplicate.keep_reg_id]
+        );
+      }
+      await ensureIndex(conn, dbName, "registrations", "uq_registrations_gateway_payment", ["gateway_payment_id"], true);
     } finally {
+      if (schemaLockAcquired) {
+        try {
+          await conn.query("SELECT RELEASE_LOCK('eventnexus_schema_upgrade')");
+        } catch (err) {
+          console.error("[db] Could not release schema upgrade lock:", err.message);
+        }
+      }
       conn.release();
     }
     console.log(`[db] MySQL pool connected (${poolConfig.host}:${poolConfig.port}/${dbName})`);

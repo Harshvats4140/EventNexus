@@ -69,7 +69,7 @@ Event operations SaaS for campus and community organizers &bull; Powered by <str
 
 ```text
 .
-├── assets/                  # Animated 3D logo, product tour, feature & architecture SVGs
+├── assets/                  # Animated 3D product tour, feature & architecture SVGs
 ├── Dockerfile               # Non-root Node 24 Alpine container + /api/health probe
 ├── docker-compose.yml       # Full stack: EventNexus app + MySQL 8.0 + named volume
 ├── render.yaml              # One-click Render Blueprint manifest
@@ -83,8 +83,9 @@ Event operations SaaS for campus and community organizers &bull; Powered by <str
 │   ├── events.html          # Event Details, Organizer Updates & Verified Reviews
 │   ├── booking.html         # Promo Checkout, Waitlist & Scannable QR Pass
 │   ├── admin.html           # 7-View SaaS Console, Camera QR Scanner & Ctrl+K
-│   ├── favicon.svg          # Branded SVG icon
-│   ├── brand-mark.svg       # Layered animated ticket + EventNexus monogram
+│   ├── eventnexus-logo.png  # Official transparent calendar-ticket logo lockup
+│   ├── favicon.svg          # Compact calendar-ticket app icon
+│   ├── brand-mark.svg       # Calendar-ticket emblem for compact surfaces
 │   ├── css/styles.css       # Light/Dark SaaS token design system
 │   └── js/
 │       ├── qr.js            # Zero-dependency ISO/IEC 18004 QR SVG encoder
@@ -203,6 +204,11 @@ docker compose up -d --build
 | `DATABASE_URL` / `MYSQL_URL` | Cloud | Full `mysql://user:pass@host:port/db` connection URI |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Local | Individual MySQL credentials (used when `DATABASE_URL` is unset) |
 | `DB_SSL` | Cloud | Set `true` for TLS-required managed MySQL databases |
+| `DB_POOL_LIMIT`, `DB_QUEUE_LIMIT` | No | Database connection count and bounded request queue (defaults `10` and `100`) |
+| `TRUST_PROXY` | No | Set `true` only when traffic always passes through one trusted reverse proxy |
+| `PUBLIC_APP_URL` | Stripe | Canonical HTTPS site origin used for production checkout redirects and reminder links |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No | Enable verified Razorpay checkout |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | No | Enable verified Stripe Checkout |
 | `ADMIN_PASSWORD` | Yes | Organizer Console sign-in password |
 | `AUTH_SECRET` | Yes | 64-character random hex secret used to sign session tokens |
 | `CORS_ORIGINS` | No | Comma-separated allowed origins for split frontend/backend hosting |

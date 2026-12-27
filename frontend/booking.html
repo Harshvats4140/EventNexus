@@ -264,20 +264,20 @@
 
           <div style="padding:22px;">
             <div style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:4px;">Order Summary</div>
-            <h3 id="summaryEventName" style="font-size:17px; font-weight:700; margin-bottom:14px;">Loading event...</h3>
+            <h3 id="summaryEventName" style="font-size:17px; font-weight:700; margin-bottom:14px;"><span class="sk sk-line-lg" style="width:76%;"></span></h3>
 
             <div class="summary-list">
               <div class="summary-row">
                 <span>Date & Time</span>
-                <span id="summaryEventDate">—</span>
+                <span id="summaryEventDate"><span class="sk sk-line" style="width:110px;"></span></span>
               </div>
               <div class="summary-row">
                 <span>Location</span>
-                <span id="summaryEventLocation">—</span>
+                <span id="summaryEventLocation"><span class="sk sk-line" style="width:96px;"></span></span>
               </div>
               <div class="summary-row">
                 <span>Availability</span>
-                <span id="summaryEventCapacity">—</span>
+                <span id="summaryEventCapacity"><span class="sk sk-line" style="width:76px;"></span></span>
               </div>
               <div class="summary-row" id="summaryDiscountRow" style="display:none; color:var(--success);">
                 <span>Promo Discount</span>
@@ -317,9 +317,11 @@
     </div>
   </main>
 
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="js/qr.js"></script>
   <script src="js/script.js"></script>
   <script src="js/enterprise.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/transitions3d.js"></script>
 </body>
 

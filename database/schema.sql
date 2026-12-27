@@ -282,3 +282,19 @@ CREATE TABLE IF NOT EXISTS ReminderLogs (
     UNIQUE KEY uq_reminder_reg_type (reg_id, reminder_type),
     FOREIGN KEY (reg_id) REFERENCES Registrations(reg_id) ON DELETE CASCADE
 );
+
+-- =============================
+-- PASSWORD RESET CODES (OTP)
+-- =============================
+CREATE TABLE IF NOT EXISTS PasswordResets (
+    reset_id INT AUTO_INCREMENT PRIMARY KEY,
+    staff_id INT NOT NULL,
+    email VARCHAR(120) NOT NULL,
+    code_hash VARCHAR(128) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_password_resets_email (email, used, expires_at),
+    FOREIGN KEY (staff_id) REFERENCES StaffUsers(staff_id) ON DELETE CASCADE
+);

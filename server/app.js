@@ -7,7 +7,7 @@ const crypto = require("crypto");
 const { db, ensureSchemaUpgrades, pingDatabase, closePool } = require("./db");
 const { streamExecutiveReport, streamEventRosterReport, streamCertificatePdf } = require("./pdfReport");
 const mailer = require("./mailer");
-const { createEnterpriseRouter, verifyStaffPassword } = require("./enterpriseRoutes");
+const { createEnterpriseRouter, hashStaffPassword, verifyStaffPassword } = require("./enterpriseRoutes");
 const { dispatchEventWebhooks } = require("./webhooks");
 const { startReminderScheduler } = require("./scheduler");
 
@@ -41,7 +41,7 @@ app.use((req, res, next) => {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   // Allow camera on same-origin for live Admin QR Check-In scanner
   res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
-  if (IS_PROD || req.secure || req.headers["x-forwarded-proto"] === "https") {
+  if (IS_PROD || req.secure) {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
   next();
@@ -116,6 +116,7 @@ app.use(
 // ===============================
 function createRateLimiter({ windowMs, max, message }) {
   const hits = new Map();
+  const maxKeys = 20000;
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [ip, timestamps] of hits.entries()) {
@@ -127,9 +128,10 @@ function createRateLimiter({ windowMs, max, message }) {
   timer.unref();
 
   return (req, res, next) => {
-    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const ip = String(req.ip || req.socket?.remoteAddress || "unknown").slice(0, 128);
+    const key = hits.has(ip) || hits.size < maxKeys ? ip : "__overflow__";
     const now = Date.now();
-    const recent = (hits.get(ip) || []).filter((ts) => now - ts < windowMs);
+    const recent = (hits.get(key) || []).filter((ts) => now - ts < windowMs);
     if (recent.length >= max) {
       return res.status(429).json({
         success: false,
@@ -137,7 +139,7 @@ function createRateLimiter({ windowMs, max, message }) {
       });
     }
     recent.push(now);
-    hits.set(ip, recent);
+    hits.set(key, recent);
     next();
   };
 }
@@ -215,7 +217,7 @@ function extractAuthToken(req) {
 }
 
 function isSecureRequest(req) {
-  return IS_PROD || req.secure || req.headers["x-forwarded-proto"] === "https";
+  return IS_PROD || req.secure;
 }
 
 function normalizeRole(role) {
@@ -224,23 +226,84 @@ function normalizeRole(role) {
   return "";
 }
 
-function requireRole(allowedRoles) {
-  return (req, res, next) => {
+function requireRole(allowedRoles, resolveEventId = null) {
+  return async (req, res, next) => {
     const session = verifySessionToken(extractAuthToken(req));
-    const role = normalizeRole(session?.role);
-    if (!session || !role) {
+    if (!session) {
+      return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to the Organizer Console." });
+    }
+
+    let role = normalizeRole(session.role);
+    let admin = { ...session };
+    if (session.staff_id) {
+      try {
+        const [rows] = await db.query(
+          "SELECT staff_id, name, email, role, club_id, active FROM staff_users WHERE staff_id = ? LIMIT 1",
+          [session.staff_id]
+        );
+        const staff = rows[0];
+        if (!staff || !staff.active) {
+          return res.status(401).json({ success: false, error: "This staff account is inactive. Sign in again or contact an administrator." });
+        }
+        role = normalizeRole(staff.role);
+        admin = { ...session, staff_id: staff.staff_id, name: staff.name, email: staff.email, club_id: staff.club_id || null };
+      } catch (err) {
+        console.error("[auth] Staff session lookup failed:", err.message);
+        return res.status(503).json({ success: false, error: "Authentication is temporarily unavailable." });
+      }
+    }
+    if (!role) {
       return res.status(401).json({ success: false, error: "Unauthorized. Please sign in to the Organizer Console." });
     }
     if (!allowedRoles.includes(role)) {
       return res.status(403).json({ success: false, error: `Access denied for role "${role}". Organizer privileges required.` });
     }
-    req.admin = { ...session, role, name: session.name || "Super Admin" };
+
+    if (role !== "super_admin" && !admin.club_id) {
+      return res.status(403).json({ success: false, error: "This staff account is not assigned to a club workspace." });
+    }
+    req.admin = { ...admin, role, name: admin.name || "Super Admin" };
+
+    if (resolveEventId && role !== "super_admin") {
+      try {
+        const resolvedIds = await resolveEventId(req);
+        const eventIds = [...new Set((Array.isArray(resolvedIds) ? resolvedIds : [resolvedIds]).map(Number))];
+        if (eventIds.length === 0) {
+          req.scopedEventIds = [];
+          return next();
+        }
+        if (eventIds.some((eventId) => !Number.isInteger(eventId) || eventId < 1)) {
+          return res.status(404).json({ success: false, error: "Event not found." });
+        }
+        const placeholders = eventIds.map(() => "?").join(", ");
+        const [rows] = await db.query(
+          `SELECT event_id FROM events WHERE event_id IN (${placeholders}) AND club_id = ?`,
+          [...eventIds, req.admin.club_id]
+        );
+        if (rows.length !== eventIds.length) {
+          return res.status(404).json({ success: false, error: "Event not found." });
+        }
+        req.scopedEventIds = eventIds;
+        req.scopedEventId = eventIds[0];
+      } catch (err) {
+        console.error("[auth] Workspace scope check failed:", err.message);
+        return res.status(503).json({ success: false, error: "Workspace access could not be verified." });
+      }
+    }
     next();
   };
 }
 
 const requireAdmin = requireRole(["super_admin", "organizer"]);
 const requireStaff = requireRole(["super_admin", "organizer", "volunteer"]);
+const requireEventAdmin = (resolveEventId) => requireRole(["super_admin", "organizer"], resolveEventId);
+const requireEventStaff = (resolveEventId) => requireRole(["super_admin", "organizer", "volunteer"], resolveEventId);
+const relatedEventId = (table, idColumn, paramName) => async (req) => {
+  const id = Number(req.params[paramName]);
+  if (!Number.isInteger(id) || id < 1) return null;
+  const [rows] = await db.query(`SELECT event_id FROM ${table} WHERE ${idColumn} = ? LIMIT 1`, [id]);
+  return rows[0]?.event_id ?? null;
+};
 
 // ===============================
 // VALIDATION HELPERS
@@ -350,11 +413,32 @@ app.get("/api/health", async (req, res) => {
 });
 
 // ===============================
-// ADMIN AUTH ROUTES
+// ADMIN & ORGANIZER AUTH ROUTES (LOGIN, SIGNUP, FORGOT/RESET, CHANGE PASSWORD)
 // ===============================
-app.post("/api/admin/login", loginLimiter, async (req, res) => {
+function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
+  const ttlSec = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
+  const payload = { ...sessionPayload, iat: Date.now(), exp: Date.now() + ttlSec * 1000 };
+  const token = signSessionToken(payload);
+  const secureAttr = isSecureRequest(req) ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `eventnexus_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttlSec}${secureAttr}`
+  );
+  return res.json({
+    success: true,
+    token,
+    role: payload.role,
+    name: payload.name,
+    email: payload.email || null,
+    staff_id: payload.staff_id || null,
+    club_id: payload.club_id || null
+  });
+}
+
+async function handleLogin(req, res) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
+  const rememberMe = Boolean(req.body?.remember_me);
   if (!password || password.length > 256) {
     return res.status(400).json({ success: false, error: "Password is required." });
   }
@@ -365,7 +449,7 @@ app.post("/api/admin/login", loginLimiter, async (req, res) => {
     try {
       const [rows] = await db.query("SELECT * FROM staff_users WHERE LOWER(email) = ? AND active = 1", [email]);
       if (rows.length === 0 || !verifyStaffPassword(password, rows[0].password_hash)) {
-        return res.status(401).json({ success: false, error: "Invalid staff email or password." });
+        return res.status(401).json({ success: false, error: "Invalid email or password." });
       }
       const staff = rows[0];
       sessionPayload = {
@@ -373,12 +457,10 @@ app.post("/api/admin/login", loginLimiter, async (req, res) => {
         name: staff.name,
         email: staff.email,
         staff_id: staff.staff_id,
-        club_id: staff.club_id || null,
-        iat: Date.now(),
-        exp: Date.now() + 12 * 60 * 60 * 1000
+        club_id: staff.club_id || null
       };
     } catch {
-      return res.status(500).json({ success: false, error: "Staff authentication failed." });
+      return res.status(500).json({ success: false, error: "Account authentication failed." });
     }
   } else {
     const candidateKey = crypto.scryptSync(password, ADMIN_SALT, 32);
@@ -389,34 +471,235 @@ app.post("/api/admin/login", loginLimiter, async (req, res) => {
     sessionPayload = {
       role: "super_admin",
       name: "Super Admin",
-      club_id: null,
-      iat: Date.now(),
-      exp: Date.now() + 12 * 60 * 60 * 1000
+      email: "admin@eventnexus.local",
+      club_id: null
     };
   }
 
-  const token = signSessionToken(sessionPayload);
-  const secureAttr = isSecureRequest(req) ? "; Secure" : "";
-  res.setHeader(
-    "Set-Cookie",
-    `eventnexus_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${12 * 60 * 60}${secureAttr}`
-  );
   logAudit("ADMIN_LOGIN", "session", sessionPayload.staff_id || null, `${sessionPayload.name} (${sessionPayload.role}) signed in`, sessionPayload.email || "super_admin");
-  res.json({ success: true, token, role: sessionPayload.role, name: sessionPayload.name, club_id: sessionPayload.club_id });
+  return issueAuthResponse(req, res, sessionPayload, rememberMe);
+}
+
+app.post("/api/admin/login", loginLimiter, handleLogin);
+app.post("/api/auth/login", loginLimiter, handleLogin);
+
+app.post("/api/auth/signup", loginLimiter, async (req, res) => {
+  const name = String(req.body?.name || "").trim().slice(0, 100);
+  const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
+  const password = String(req.body?.password || "");
+  const workspaceName = String(req.body?.workspace_name || "").trim().slice(0, 120);
+  const rememberMe = Boolean(req.body?.remember_me);
+
+  if (name.length < 2) {
+    return res.status(400).json({ success: false, error: "Please enter your full name (at least 2 characters)." });
+  }
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address." });
+  }
+  if (password.length < 8 || password.length > 256) {
+    return res.status(400).json({ success: false, error: "Password must be at least 8 characters long." });
+  }
+
+  try {
+    const [existing] = await db.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? LIMIT 1", [email]);
+    if (existing.length > 0) {
+      return res.status(409).json({ success: false, error: "An account with this email already exists. Try signing in or resetting your password." });
+    }
+
+    let clubId = null;
+    if (workspaceName) {
+      const baseSlug = workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 48) || "workspace";
+      const slug = `${baseSlug}-${crypto.randomBytes(2).toString("hex")}`;
+      const [clubRes] = await db.query(
+        "INSERT INTO clubs (slug, name, tagline, accent_color) VALUES (?, ?, ?, ?)",
+        [slug, workspaceName, `Managed by ${name}`, "#4f46e5"]
+      );
+      clubId = clubRes.insertId;
+    } else {
+      const [defaultClub] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
+      clubId = defaultClub[0]?.club_id || null;
+      if (!clubId) {
+        const [clubRes] = await db.query(
+          "INSERT INTO clubs (slug, name, tagline, accent_color) VALUES ('ascent-circle', 'Ascent Circle', 'Flagship Campus & Tech Community Events', '#4f46e5')"
+        );
+        clubId = clubRes.insertId;
+      }
+    }
+
+    const passwordHash = hashStaffPassword(password);
+    const [ins] = await db.query(
+      "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'organizer', ?, 1)",
+      [name, email, passwordHash, clubId]
+    );
+
+    logAudit("ORGANIZER_SIGNUP", "staff", ins.insertId, `${name} (${email}) registered as organizer`, email);
+    mailer.sendWelcomeOrganizer({ name, email }).catch(() => {});
+
+    return issueAuthResponse(
+      req,
+      res,
+      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubId },
+      rememberMe
+    );
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ success: false, error: "An account with this email already exists." });
+    }
+    console.error("Signup error:", err);
+    return res.status(500).json({ success: false, error: "Could not create account right now." });
+  }
 });
 
-app.get("/api/admin/me", (req, res) => {
+app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Enter a valid email address." });
+  }
+
+  try {
+    const [rows] = await db.query(
+      "SELECT staff_id, name, email FROM staff_users WHERE LOWER(email) = ? AND active = 1 LIMIT 1",
+      [email]
+    );
+
+    if (rows.length === 0) {
+      return res.json({
+        success: true,
+        message: "If an organizer account exists for that email, a 6-digit password reset code has been sent."
+      });
+    }
+
+    const staff = rows[0];
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await db.query("UPDATE password_resets SET used = 1 WHERE staff_id = ? AND used = 0", [staff.staff_id]);
+    await db.query(
+      "INSERT INTO password_resets (staff_id, email, code_hash, expires_at, used) VALUES (?, ?, ?, ?, 0)",
+      [staff.staff_id, staff.email, codeHash, expiresAt]
+    );
+
+    let emailed = false;
+    try {
+      emailed = await mailer.sendPasswordResetCode({ name: staff.name, email: staff.email, code });
+    } catch (err) {
+      console.error("[auth] Failed to email reset code:", err.message);
+    }
+
+    logAudit("PASSWORD_RESET_REQUESTED", "staff", staff.staff_id, `Reset code issued for ${staff.email}`, staff.email);
+
+    const payload = {
+      success: true,
+      emailed,
+      message: emailed
+        ? "A 6-digit reset code has been emailed to you (valid for 15 minutes)."
+        : "Reset code generated (valid for 15 minutes)."
+    };
+    if (!IS_PROD && !emailed) {
+      payload.dev_reset_code = code;
+      payload.message = "SMTP is not configured in development mode — use the dev verification code shown below.";
+    }
+    return res.json(payload);
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    return res.status(500).json({ success: false, error: "Could not process password reset request." });
+  }
+});
+
+app.post("/api/auth/reset-password", loginLimiter, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const code = String(req.body?.code || "").trim();
+  const newPassword = String(req.body?.new_password || "");
+
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ success: false, error: "Enter your email and the 6-digit reset code." });
+  }
+  if (newPassword.length < 8 || newPassword.length > 256) {
+    return res.status(400).json({ success: false, error: "New password must be at least 8 characters long." });
+  }
+
+  try {
+    const [rows] = await db.query(
+      `SELECT * FROM password_resets
+       WHERE LOWER(email) = ? AND used = 0 AND expires_at >= NOW()
+       ORDER BY reset_id DESC LIMIT 1`,
+      [email]
+    );
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
+    }
+
+    const record = rows[0];
+    const candidateHash = Buffer.from(crypto.createHash("sha256").update(code).digest("hex"), "utf8");
+    const expectedHash = Buffer.from(String(record.code_hash), "utf8");
+    if (candidateHash.length !== expectedHash.length || !crypto.timingSafeEqual(candidateHash, expectedHash)) {
+      return res.status(400).json({ success: false, error: "Incorrect 6-digit verification code." });
+    }
+
+    const newHash = hashStaffPassword(newPassword);
+    await db.query("UPDATE staff_users SET password_hash = ? WHERE staff_id = ?", [newHash, record.staff_id]);
+    await db.query("UPDATE password_resets SET used = 1 WHERE reset_id = ?", [record.reset_id]);
+
+    logAudit("PASSWORD_RESET_COMPLETED", "staff", record.staff_id, `Password reset completed for ${email}`, email);
+    return res.json({ success: true, message: "Password updated! You can now sign in with your new password." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    return res.status(500).json({ success: false, error: "Failed to reset password." });
+  }
+});
+
+app.post("/api/auth/change-password", requireStaff, async (req, res) => {
+  const currentPassword = String(req.body?.current_password || "");
+  const newPassword = String(req.body?.new_password || "");
+
+  if (!req.admin.staff_id) {
+    return res.status(400).json({
+      success: false,
+      error: "Master Super Admin password is managed via ADMIN_PASSWORD in server/.env."
+    });
+  }
+  if (!currentPassword || newPassword.length < 8 || newPassword.length > 256) {
+    return res.status(400).json({ success: false, error: "Enter your current password and a new password (min 8 characters)." });
+  }
+
+  try {
+    const [rows] = await db.query("SELECT password_hash FROM staff_users WHERE staff_id = ? LIMIT 1", [req.admin.staff_id]);
+    if (rows.length === 0 || !verifyStaffPassword(currentPassword, rows[0].password_hash)) {
+      return res.status(401).json({ success: false, error: "Current password is incorrect." });
+    }
+    const newHash = hashStaffPassword(newPassword);
+    await db.query("UPDATE staff_users SET password_hash = ? WHERE staff_id = ?", [newHash, req.admin.staff_id]);
+    logAudit("PASSWORD_CHANGED", "staff", req.admin.staff_id, `${req.admin.email} updated account password`, req.admin.email);
+    return res.json({ success: true, message: "Your password has been changed successfully." });
+  } catch (err) {
+    console.error("Change password error:", err);
+    return res.status(500).json({ success: false, error: "Could not change password." });
+  }
+});
+
+function handleAuthMe(req, res) {
   const session = verifySessionToken(extractAuthToken(req));
   const role = normalizeRole(session?.role);
   res.json({
     authenticated: Boolean(session && role),
     role: role || null,
     name: session?.name || null,
+    email: session?.email || null,
+    staff_id: session?.staff_id || null,
     club_id: session?.club_id || null
   });
-});
+}
+
+app.get("/api/admin/me", handleAuthMe);
+app.get("/api/auth/me", handleAuthMe);
 
 app.post("/api/admin/logout", (req, res) => {
+  const secureAttr = isSecureRequest(req) ? "; Secure" : "";
+  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`);
+  res.json({ success: true });
+});
+app.post("/api/auth/logout", (req, res) => {
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
   res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`);
   res.json({ success: true });
@@ -1035,7 +1318,17 @@ app.post("/api/add-event", requireAdmin, async (req, res) => {
   const { data, error } = validateEventPayload(req.body);
   if (error) return res.status(400).json({ success: false, error });
 
+  if (req.admin.role !== "super_admin") data.club_id = req.admin.club_id;
+
   try {
+    if (data.club_id === null) {
+      const [defaults] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
+      data.club_id = defaults[0]?.club_id ?? null;
+    }
+    if (data.club_id !== null) {
+      const [clubRows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [data.club_id]);
+      if (clubRows.length === 0) return res.status(400).json({ success: false, error: "Select a valid club workspace." });
+    }
     const [result] = await db.query(
       `INSERT INTO events (event_name, location, event_date, event_time, description, event_type, max_slots, fee, category, cover_url, club_id, team_enabled, max_team_size)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1049,19 +1342,28 @@ app.post("/api/add-event", requireAdmin, async (req, res) => {
   }
 });
 
-app.put("/api/update-event/:id", requireAdmin, async (req, res) => {
+app.put("/api/update-event/:id", requireEventAdmin((req) => req.params.id), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
 
   const { data, error } = validateEventPayload(req.body);
   if (error) return res.status(400).json({ success: false, error });
+  if (req.admin.role !== "super_admin") data.club_id = req.admin.club_id;
 
   try {
+    if (data.club_id === null) {
+      const [defaults] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
+      data.club_id = defaults[0]?.club_id ?? null;
+    }
+    if (data.club_id !== null) {
+      const [clubRows] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [data.club_id]);
+      if (clubRows.length === 0) return res.status(400).json({ success: false, error: "Select a valid club workspace." });
+    }
     await db.query(
       `UPDATE events
        SET event_name = ?, location = ?, event_date = ?, event_time = ?, description = ?, event_type = ?, max_slots = ?, fee = ?, category = ?, cover_url = ?, club_id = ?, team_enabled = ?, max_team_size = ?
-       WHERE event_id = ?`,
-      [data.event_name, data.location, data.event_date, data.event_time, data.description, data.event_type, data.max_slots, data.fee, data.category, data.cover_url, data.club_id, data.team_enabled, data.max_team_size, id]
+       WHERE event_id = ?${req.admin.role === "super_admin" ? "" : " AND club_id = ?"}`,
+      [data.event_name, data.location, data.event_date, data.event_time, data.description, data.event_type, data.max_slots, data.fee, data.category, data.cover_url, data.club_id, data.team_enabled, data.max_team_size, id, ...(req.admin.role === "super_admin" ? [] : [req.admin.club_id])]
     );
     logAudit("EVENT_UPDATED", "event", id, `Updated "${data.event_name}"`, req.admin.name);
     res.json({ success: true });
@@ -1071,7 +1373,7 @@ app.put("/api/update-event/:id", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/delete-event/:id", requireAdmin, async (req, res) => {
+app.delete("/api/delete-event/:id", requireEventAdmin((req) => req.params.id), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid event ID." });
 
@@ -1103,7 +1405,7 @@ app.delete("/api/delete-event/:id", requireAdmin, async (req, res) => {
 // ===============================
 // ADMIN: CRM DIRECTORY, PAYMENTS & CHECK-IN
 // ===============================
-app.get("/api/all-data", requireStaff, async (req, res) => {
+app.get("/api/all-data", requireAdmin, async (req, res) => {
   try {
     const [rows] = await db.query(`
       SELECT
@@ -1145,8 +1447,9 @@ app.get("/api/all-data", requireStaff, async (req, res) => {
       JOIN events e ON r.event_id = e.event_id
       LEFT JOIN ticket_tiers t ON r.tier_id = t.tier_id
       LEFT JOIN teams tm ON r.team_id = tm.team_id
+      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
       ORDER BY r.reg_date DESC, r.reg_id DESC
-    `);
+    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
     res.json(rows);
   } catch (err) {
     console.error("All data error:", err);
@@ -1154,7 +1457,7 @@ app.get("/api/all-data", requireStaff, async (req, res) => {
   }
 });
 
-app.put("/api/registrations/:regId/payment", requireAdmin, async (req, res) => {
+app.put("/api/registrations/:regId/payment", requireEventAdmin((req) => relatedEventId("registrations", "reg_id", "regId")(req)), async (req, res) => {
   const regId = Number(req.params.regId);
   if (!Number.isInteger(regId) || regId < 1) return res.status(400).json({ success: false, error: "Invalid registration ID." });
 
@@ -1233,7 +1536,7 @@ app.put("/api/registrations/:regId/payment", requireAdmin, async (req, res) => {
   }
 });
 
-app.patch("/api/registrations/:regId/check-in", requireStaff, async (req, res) => {
+app.patch("/api/registrations/:regId/check-in", requireEventStaff((req) => relatedEventId("registrations", "reg_id", "regId")(req)), async (req, res) => {
   const regId = Number(req.params.regId);
   if (!Number.isInteger(regId) || regId < 1) return res.status(400).json({ success: false, error: "Invalid registration ID." });
 
@@ -1281,7 +1584,11 @@ app.patch("/api/registrations/:regId/check-in", requireStaff, async (req, res) =
   }
 });
 
-app.post("/api/registrations/check-in-by-code", requireStaff, async (req, res) => {
+app.post("/api/registrations/check-in-by-code", requireEventStaff(async (req) => {
+  const passCode = String(req.body?.pass_code || "").trim().toUpperCase();
+  const [rows] = await db.query("SELECT event_id FROM registrations WHERE pass_code = ? LIMIT 1", [passCode]);
+  return rows[0]?.event_id ?? null;
+}), async (req, res) => {
   const rawCode = String(req.body?.pass_code || "").trim().toUpperCase();
   if (!PASS_CODE_RE.test(rawCode)) return res.status(400).json({ success: false, error: "Please enter a valid pass code." });
 
@@ -1332,7 +1639,7 @@ app.post("/api/registrations/check-in-by-code", requireStaff, async (req, res) =
   }
 });
 
-app.post("/api/registrations/bulk-check-in", requireAdmin, async (req, res) => {
+app.post("/api/registrations/bulk-check-in", requireEventAdmin((req) => req.body?.event_id), async (req, res) => {
   const eventId = Number(req.body?.event_id);
   if (!Number.isInteger(eventId) || eventId < 1) {
     return res.status(400).json({ success: false, error: "Valid event_id required." });
@@ -1353,7 +1660,7 @@ app.post("/api/registrations/bulk-check-in", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/registrations/:regId", requireAdmin, async (req, res) => {
+app.delete("/api/registrations/:regId", requireEventAdmin((req) => relatedEventId("registrations", "reg_id", "regId")(req)), async (req, res) => {
   const regId = Number(req.params.regId);
   if (!Number.isInteger(regId) || regId < 1) return res.status(400).json({ success: false, error: "Invalid registration ID." });
 
@@ -1432,8 +1739,9 @@ app.get("/api/promo-codes", requireAdmin, async (req, res) => {
       SELECT p.*, e.event_name
       FROM promo_codes p
       LEFT JOIN events e ON p.event_id = e.event_id
+      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
       ORDER BY p.created_at DESC
-    `);
+    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
     res.json(rows);
   } catch (err) {
     console.error("Promo list error:", err);
@@ -1462,13 +1770,19 @@ app.post("/api/promo-codes", requireAdmin, async (req, res) => {
   if (event_id !== null && (!Number.isInteger(event_id) || event_id < 1)) {
     return res.status(400).json({ success: false, error: "Select a valid event scope." });
   }
+  if (req.admin.role !== "super_admin" && event_id === null) {
+    return res.status(400).json({ success: false, error: "Organizers must scope promo codes to one of their events." });
+  }
   if (expires_at && !isValidDate(expires_at)) {
     return res.status(400).json({ success: false, error: "Expiry must be a valid date." });
   }
 
   try {
     if (event_id !== null) {
-      const [eventRows] = await db.query("SELECT event_id FROM events WHERE event_id = ?", [event_id]);
+      const [eventRows] = await db.query(
+        `SELECT event_id FROM events WHERE event_id = ?${req.admin.role === "super_admin" ? "" : " AND club_id = ?"}`,
+        [event_id, ...(req.admin.role === "super_admin" ? [] : [req.admin.club_id])]
+      );
       if (eventRows.length === 0) return res.status(404).json({ success: false, error: "Event not found." });
     }
     const [result] = await db.query(
@@ -1487,7 +1801,7 @@ app.post("/api/promo-codes", requireAdmin, async (req, res) => {
   }
 });
 
-app.patch("/api/promo-codes/:id/toggle", requireAdmin, async (req, res) => {
+app.patch("/api/promo-codes/:id/toggle", requireEventAdmin((req) => relatedEventId("promo_codes", "promo_id", "id")(req)), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid promo ID." });
 
@@ -1503,7 +1817,7 @@ app.patch("/api/promo-codes/:id/toggle", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/promo-codes/:id", requireAdmin, async (req, res) => {
+app.delete("/api/promo-codes/:id", requireEventAdmin((req) => relatedEventId("promo_codes", "promo_id", "id")(req)), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid promo ID." });
 
@@ -1525,15 +1839,16 @@ app.get("/api/announcements", requireAdmin, async (req, res) => {
       SELECT a.*, e.event_name
       FROM announcements a
       JOIN events e ON a.event_id = e.event_id
+      ${req.admin.role === "super_admin" ? "" : "WHERE e.club_id = ?"}
       ORDER BY a.created_at DESC
-    `);
+    `, req.admin.role === "super_admin" ? [] : [req.admin.club_id]);
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: "Failed to load announcements." });
   }
 });
 
-app.post("/api/announcements", requireAdmin, async (req, res) => {
+app.post("/api/announcements", requireEventAdmin((req) => req.body?.event_id), async (req, res) => {
   const event_id = Number(req.body?.event_id);
   const title = String(req.body?.title || "").trim();
   const message = String(req.body?.message || "").trim();
@@ -1578,7 +1893,7 @@ app.post("/api/announcements", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/announcements/:id", requireAdmin, async (req, res) => {
+app.delete("/api/announcements/:id", requireEventAdmin((req) => relatedEventId("announcements", "announcement_id", "id")(req)), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid ID." });
   try {
@@ -1592,7 +1907,7 @@ app.delete("/api/announcements/:id", requireAdmin, async (req, res) => {
 // ===============================
 // ADMIN: AUDIT LOGS
 // ===============================
-app.get("/api/audit-logs", requireAdmin, async (req, res) => {
+app.get("/api/audit-logs", requireRole(["super_admin"]), async (req, res) => {
   try {
     const [rows] = await db.query("SELECT * FROM audit_logs ORDER BY created_at DESC, log_id DESC LIMIT 120");
     res.json(rows);
@@ -1605,6 +1920,7 @@ app.get("/api/audit-logs", requireAdmin, async (req, res) => {
 // ADMIN: PDF REPORTS
 // ===============================
 app.get("/api/report", requireAdmin, async (req, res) => {
+  const scope = req.admin.role === "super_admin" ? null : req.admin.club_id;
   try {
     const [[events], [users], [registrations]] = await Promise.all([
       db.query(`
@@ -1612,18 +1928,22 @@ app.get("/api/report", requireAdmin, async (req, res) => {
           SUM(CASE WHEN r.reg_id IS NOT NULL AND (r.status IS NULL OR r.status = 'confirmed') THEN 1 ELSE 0 END) AS registered_count
         FROM events e
         LEFT JOIN registrations r ON e.event_id = r.event_id
+        ${scope === null ? "" : "WHERE e.club_id = ?"}
         GROUP BY e.event_id
         ORDER BY e.event_date ASC
-      `),
-      db.query("SELECT * FROM users ORDER BY created_at DESC"),
+      `, scope === null ? [] : [scope]),
+      scope === null
+        ? db.query("SELECT * FROM users ORDER BY created_at DESC")
+        : db.query(`SELECT DISTINCT u.* FROM users u JOIN registrations r ON u.user_id = r.user_id JOIN events e ON r.event_id = e.event_id WHERE e.club_id = ? ORDER BY u.created_at DESC`, [scope]),
       db.query(`
         SELECT r.reg_id, r.pass_code,
                COALESCE(r.status, 'confirmed') AS status, r.checked_in, u.name, u.email, e.event_name
         FROM registrations r
         JOIN users u ON r.user_id = u.user_id
         JOIN events e ON r.event_id = e.event_id
+        ${scope === null ? "" : "WHERE e.club_id = ?"}
         ORDER BY r.reg_date DESC
-      `)
+      `, scope === null ? [] : [scope])
     ]);
     streamExecutiveReport(res, { events, users, registrations });
   } catch (err) {
@@ -1632,7 +1952,7 @@ app.get("/api/report", requireAdmin, async (req, res) => {
   }
 });
 
-app.get("/api/report/:eventId", requireAdmin, async (req, res) => {
+app.get("/api/report/:eventId", requireEventAdmin((req) => req.params.eventId), async (req, res) => {
   const eventId = Number(req.params.eventId);
   if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
 
@@ -1720,7 +2040,7 @@ app.get("/api/events/:id/program", async (req, res) => {
   }
 });
 
-app.post("/api/events/:id/sessions", requireAdmin, async (req, res) => {
+app.post("/api/events/:id/sessions", requireEventAdmin((req) => req.params.id), async (req, res) => {
   const eventId = Number(req.params.id);
   const start_time = String(req.body?.start_time || "").trim().slice(0, 20);
   const end_time = String(req.body?.end_time || "").trim().slice(0, 20) || null;
@@ -1744,7 +2064,7 @@ app.post("/api/events/:id/sessions", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/sessions/:sessionId", requireAdmin, async (req, res) => {
+app.delete("/api/sessions/:sessionId", requireEventAdmin((req) => relatedEventId("event_sessions", "session_id", "sessionId")(req)), async (req, res) => {
   const id = Number(req.params.sessionId);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid session ID." });
   try {
@@ -1756,7 +2076,7 @@ app.delete("/api/sessions/:sessionId", requireAdmin, async (req, res) => {
   }
 });
 
-app.post("/api/events/:id/speakers", requireAdmin, async (req, res) => {
+app.post("/api/events/:id/speakers", requireEventAdmin((req) => req.params.id), async (req, res) => {
   const eventId = Number(req.params.id);
   const name = String(req.body?.name || "").trim().slice(0, 120);
   const role_title = String(req.body?.role_title || "").trim().slice(0, 140) || null;
@@ -1779,7 +2099,7 @@ app.post("/api/events/:id/speakers", requireAdmin, async (req, res) => {
   }
 });
 
-app.delete("/api/speakers/:speakerId", requireAdmin, async (req, res) => {
+app.delete("/api/speakers/:speakerId", requireEventAdmin((req) => relatedEventId("event_speakers", "speaker_id", "speakerId")(req)), async (req, res) => {
   const id = Number(req.params.speakerId);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid speaker ID." });
   try {
@@ -1794,7 +2114,7 @@ app.delete("/api/speakers/:speakerId", requireAdmin, async (req, res) => {
 // ===============================
 // ADMIN: MANUAL WAITLIST PROMOTE
 // ===============================
-app.post("/api/registrations/:regId/promote", requireAdmin, async (req, res) => {
+app.post("/api/registrations/:regId/promote", requireEventAdmin((req) => relatedEventId("registrations", "reg_id", "regId")(req)), async (req, res) => {
   const regId = Number(req.params.regId);
   if (!Number.isInteger(regId) || regId < 1) return res.status(400).json({ success: false, error: "Invalid registration ID." });
 
@@ -1835,7 +2155,7 @@ app.post("/api/registrations/:regId/promote", requireAdmin, async (req, res) => 
 // ===============================
 // ADMIN: BULK CSV ATTENDEE IMPORT
 // ===============================
-app.post("/api/events/:id/import-attendees", requireAdmin, async (req, res) => {
+app.post("/api/events/:id/import-attendees", requireEventAdmin((req) => req.params.id), async (req, res) => {
   const eventId = Number(req.params.id);
   const attendees = Array.isArray(req.body?.attendees) ? req.body.attendees : [];
 
@@ -1929,7 +2249,7 @@ app.post("/api/events/:id/import-attendees", requireAdmin, async (req, res) => {
 });
 
 // Mount Enterprise SaaS Router (Clubs, Staff RBAC, Tiers, Teams, Custom Forms, Polls, Q&A, Webhooks, Payments, Badges, Offline Sync, Reminders)
-app.use("/api", createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAudit }));
+app.use("/api", createEnterpriseRouter({ db, mailer, requireRole, requireEventRole: requireRole, lookupLimiter, logAudit }));
 
 // Clean extensionless & multi-club workspace page routes
 app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/admin.html")));
@@ -1965,6 +2285,8 @@ app.use((err, req, res, next) => {
 // START SERVER & GRACEFUL SHUTDOWN
 // ===============================
 let server;
+let schedulerTimer;
+let shuttingDown = false;
 
 ensureSchemaUpgrades().then(async () => {
   // Ensure default Ascent Circle club workspace exists on fresh DBs
@@ -1973,9 +2295,24 @@ ensureSchemaUpgrades().then(async () => {
       `INSERT IGNORE INTO clubs (slug, name, tagline, accent_color)
        VALUES ('ascent-circle', 'Ascent Circle', 'Flagship Campus & Tech Community Events', '#4f46e5')`
     );
-  } catch { /* non-fatal */ }
+    const [defaultClubRows] = await db.query("SELECT club_id FROM clubs WHERE slug = 'ascent-circle' LIMIT 1");
+    const defaultClubId = defaultClubRows[0]?.club_id;
+    if (defaultClubId) {
+      const [eventBackfill] = await db.query("UPDATE events SET club_id = ? WHERE club_id IS NULL", [defaultClubId]);
+      const [staffBackfill] = await db.query(
+        "UPDATE staff_users SET club_id = ? WHERE club_id IS NULL AND role IN ('organizer', 'volunteer')",
+        [defaultClubId]
+      );
+      if (eventBackfill.affectedRows || staffBackfill.affectedRows) {
+        console.log(`[startup] Assigned ${eventBackfill.affectedRows} unscoped events and ${staffBackfill.affectedRows} staff accounts to the Ascent Circle workspace.`);
+      }
+    }
+  } catch (err) {
+    console.error("[startup] Default workspace initialization failed:", err.message);
+    throw err;
+  }
 
-  startReminderScheduler(db, mailer);
+  schedulerTimer = startReminderScheduler(db, mailer);
 
   server = app.listen(PORT, HOST, () => {
     console.log(`[server] EventNexus (Powered by Ascent Circle) listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
@@ -1991,9 +2328,18 @@ ensureSchemaUpgrades().then(async () => {
 });
 
 async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`[server] Received ${signal}. Shutting down gracefully...`);
+  const forceTimer = server ? setTimeout(() => {
+    server.closeAllConnections?.();
+    process.exit(1);
+  }, 10000) : null;
+  forceTimer?.unref();
+  if (schedulerTimer?.stop) await schedulerTimer.stop().catch((err) => console.error("[server] Reminder scheduler did not stop cleanly:", err.message));
   if (server) {
     server.close(async () => {
+      clearTimeout(forceTimer);
       try {
         await closePool();
         console.log("[server] Database pool closed cleanly.");
@@ -2002,8 +2348,9 @@ async function shutdown(signal) {
       }
       process.exit(0);
     });
-    setTimeout(() => process.exit(1), 10000).unref();
+    server.closeIdleConnections?.();
   } else {
+    if (forceTimer) clearTimeout(forceTimer);
     process.exit(0);
   }
 }

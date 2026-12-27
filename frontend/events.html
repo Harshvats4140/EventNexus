@@ -52,7 +52,14 @@
                   <span class="cover-pill" id="bannerTypeBadge">Loading event...</span>
                   <span class="cover-pill" id="bannerRatingBadge" style="display:none;">★ 0.0</span>
                 </div>
-                <div style="display:flex; gap:8px; align-items:center;">
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="cover-pill" id="detailManageEventBtn" style="display:none; cursor:pointer; align-items:center; gap:6px; background:rgba(79,70,229,0.92); color:#fff; border-color:rgba(255,255,255,0.28);">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    Manage Event
+                  </button>
                   <button type="button" class="cover-pill" id="openPosterBtn" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <rect width="7" height="7" x="3" y="3" rx="1"></rect>
@@ -74,7 +81,7 @@
                   </button>
                 </div>
               </div>
-              <h1 class="detail-banner-title" id="event-name">Loading event...</h1>
+              <h1 class="detail-banner-title" id="event-name"><span class="sk sk-title" style="width:58%; height:28px; background:rgba(255,255,255,0.22);"></span></h1>
             </div>
 
             <div class="detail-body">
@@ -88,9 +95,9 @@
                       <line x1="3" x2="21" y1="10" y2="10"></line>
                     </svg>
                   </div>
-                  <div>
+                  <div style="flex:1;">
                     <div class="meta-tile-label">Date & Time</div>
-                    <div class="meta-tile-value" id="event-date">—</div>
+                    <div class="meta-tile-value" id="event-date"><span class="sk sk-line" style="width:70%; margin-top:4px;"></span></div>
                   </div>
                 </div>
 
@@ -101,15 +108,19 @@
                       <circle cx="12" cy="10" r="3"></circle>
                     </svg>
                   </div>
-                  <div>
+                  <div style="flex:1;">
                     <div class="meta-tile-label">Venue & Location</div>
-                    <div class="meta-tile-value" id="event-location">—</div>
+                    <div class="meta-tile-value" id="event-location"><span class="sk sk-line" style="width:65%; margin-top:4px;"></span></div>
                   </div>
                 </div>
               </div>
 
               <h3 class="detail-section-title">About this event</h3>
-              <p class="detail-description" id="event-description">Loading event overview...</p>
+              <p class="detail-description" id="event-description">
+                <span class="sk sk-line" style="width:96%; margin-bottom:8px;"></span>
+                <span class="sk sk-line" style="width:88%; margin-bottom:8px;"></span>
+                <span class="sk sk-line" style="width:64%;"></span>
+              </p>
             </div>
           </div>
 
@@ -377,6 +388,7 @@
   <script src="js/qr.js"></script>
   <script src="js/script.js"></script>
   <script src="js/enterprise.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/transitions3d.js"></script>
 </body>
 

@@ -30,13 +30,29 @@ async function createRazorpayOrder({ amountInr, receipt, notes = {} }) {
       currency: "INR",
       receipt: String(receipt).slice(0, 40),
       notes
-    })
+    }),
+    signal: AbortSignal.timeout(8000)
   });
 
   if (!res.ok) {
     const txt = await res.text();
     throw new Error(`Razorpay order error (${res.status}): ${txt.slice(0, 140)}`);
   }
+  return res.json();
+}
+
+async function getRazorpayPayment(paymentId) {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret || !/^pay_[A-Za-z0-9]+$/.test(String(paymentId || ""))) {
+    throw new Error("Razorpay payment lookup is not configured or the payment ID is invalid.");
+  }
+  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+  const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Basic ${auth}` },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) throw new Error(`Razorpay payment lookup failed (${res.status}).`);
   return res.json();
 }
 
@@ -68,7 +84,8 @@ async function createStripeCheckoutSession({ amountInr, eventName, passCode, suc
       Authorization: `Bearer ${secret}`,
       "Content-Type": "application/x-www-form-urlencoded"
     },
-    body: params.toString()
+    body: params.toString(),
+    signal: AbortSignal.timeout(8000)
   });
 
   if (!res.ok) {
@@ -78,9 +95,24 @@ async function createStripeCheckoutSession({ amountInr, eventName, passCode, suc
   return res.json();
 }
 
+async function getStripeCheckoutSession(sessionId) {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  if (!secret || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(String(sessionId || ""))) {
+    throw new Error("Stripe checkout lookup is not configured or the session ID is invalid.");
+  }
+  const res = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+    headers: { Authorization: `Bearer ${secret}` },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) throw new Error(`Stripe checkout lookup failed (${res.status}).`);
+  return res.json();
+}
+
 module.exports = {
   getGatewayConfig,
   createRazorpayOrder,
+  getRazorpayPayment,
   verifyRazorpaySignature,
-  createStripeCheckoutSession
+  createStripeCheckoutSession,
+  getStripeCheckoutSession
 };

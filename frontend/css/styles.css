@@ -4580,7 +4580,8 @@ html.enx-3d-leaving {
   .enx-stage-exit-back,
   .admin-view.active,
   .modal-backdrop.open .modal-dialog,
-  .enx-3d-prism {
+  .enx-3d-prism,
+  .sk {
     animation: none !important;
   }
   .enx-tilt-card.enx-tilting,
@@ -4591,4 +4592,297 @@ html.enx-3d-leaving {
   .enx-3d-veil {
     display: none !important;
   }
+}
+
+/* ==========================================================================
+   V7 SHIMMER SKELETON LOADERS & UNIFIED AUTH / ACCOUNT SYSTEM
+   ========================================================================== */
+.sk {
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(
+    110deg,
+    var(--bg-subtle) 8%,
+    var(--bg-surface-hover, rgba(255, 255, 255, 0.72)) 18%,
+    var(--bg-subtle) 33%
+  );
+  background-size: 220% 100%;
+  animation: enxShimmer 1.35s linear infinite;
+}
+
+[data-theme="dark"] .sk {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.05) 8%,
+    rgba(255, 255, 255, 0.12) 18%,
+    rgba(255, 255, 255, 0.05) 33%
+  );
+  background-size: 220% 100%;
+}
+
+@keyframes enxShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -120% 0; }
+}
+
+.sk-line {
+  display: block;
+  height: 12px;
+  width: 100%;
+  border-radius: 6px;
+}
+
+.sk-line-sm { height: 10px; border-radius: 5px; }
+.sk-line-lg { height: 20px; border-radius: 7px; }
+.sk-title { display: block; height: 24px; width: 72%; border-radius: 8px; }
+.sk-pill { display: inline-block; height: 24px; width: 88px; border-radius: 999px; }
+.sk-kpi-val { display: inline-block; height: 28px; width: 64px; border-radius: 8px; vertical-align: middle; }
+
+.sk-event-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-event-cover {
+  height: 158px;
+  width: 100%;
+  border-radius: 0;
+}
+
+.sk-event-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sk-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 140px;
+  padding-top: 16px;
+}
+
+.sk-chart-bars span {
+  flex: 1;
+  border-radius: 6px 6px 2px 2px;
+}
+
+.sk-table-cell {
+  height: 14px;
+  border-radius: 5px;
+  display: block;
+}
+
+/* Auth Tabs, Password Strength & Account Dropdown */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.auth-tab-btn {
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  transition: all 0.18s ease;
+}
+
+.auth-tab-btn.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.auth-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 16px;
+  font-size: 13px;
+}
+
+.auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.pw-strength {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pw-strength-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.pw-strength-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.pw-strength-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  min-width: 50px;
+  text-align: right;
+}
+
+.dev-code-banner {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.dev-code-pill {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+}
+
+/* Top-Nav User Account Menu */
+.nav-account-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.nav-account-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-subtle);
+}
+
+.nav-account-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 230px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 120;
+}
+
+.nav-account-menu.open {
+  display: flex;
+  animation: enxModal3DIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nav-account-head {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.nav-account-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  transition: background 0.14s ease;
+}
+
+.nav-account-item:hover {
+  background: var(--bg-subtle);
+}
+
+.nav-account-item.danger {
+  color: var(--danger);
+}
+
+.nav-account-item.danger:hover {
+  background: var(--danger-soft);
 }

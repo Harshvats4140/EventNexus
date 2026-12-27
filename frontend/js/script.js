@@ -62,7 +62,7 @@ function escapeHtml(str) {
 }
 
 function getAuthToken() {
-  return sessionStorage.getItem(SESSION_TOKEN_KEY) || "";
+  return sessionStorage.getItem(SESSION_TOKEN_KEY) || localStorage.getItem(SESSION_TOKEN_KEY) || "";
 }
 
 async function adminFetch(endpoint, options = {}) {
@@ -81,6 +81,7 @@ async function adminFetch(endpoint, options = {}) {
 
   if (res.status === 401 && document.body.dataset.page === "admin") {
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    localStorage.removeItem(SESSION_TOKEN_KEY);
     const gate = document.getElementById("authGate");
     if (gate) gate.classList.remove("hidden");
   }
@@ -707,7 +708,10 @@ function renderPortalGrid(list, container) {
           </div>
 
           <div class="event-card-footer">
-            <a href="events.html?id=${ev.event_id}" class="btn btn-secondary btn-sm">Details</a>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <a href="events.html?id=${ev.event_id}" class="btn btn-secondary btn-sm">Details</a>
+              <a href="admin.html?manage=${ev.event_id}" class="btn btn-ghost btn-sm card-manage-btn" style="display:none;">Manage</a>
+            </div>
             ${
               cap.isFull
                 ? `<a href="booking.html?event_id=${ev.event_id}&waitlist=1" class="btn btn-secondary btn-sm">Join Waitlist ${ICONS.arrowRight}</a>`
@@ -718,6 +722,7 @@ function renderPortalGrid(list, container) {
       `;
     })
     .join("");
+  if (typeof window.revealManageEventButtons === "function") window.revealManageEventButtons();
 }
 
 function initPassLookupModal() {
@@ -1183,6 +1188,7 @@ function renderEventReviews(data) {
 let bookingEvent = null;
 let bookingWaitlistMode = false;
 let appliedPromoData = null;
+let lastDigitalPass = null;
 
 async function initBookingPage() {
   const params = new URLSearchParams(window.location.search);
@@ -1385,6 +1391,11 @@ function hideFormAlert() {
 }
 
 function renderDigitalPass(payload, result) {
+  lastDigitalPass = {
+    payload: { ...payload },
+    result: { ...result },
+    event: bookingEvent ? { ...bookingEvent } : null
+  };
   const formCard = document.getElementById("bookingFormCard");
   const passCard = document.getElementById("digitalPassCard");
   const passCode = String(result.pass_code || "");
@@ -1411,8 +1422,11 @@ function renderDigitalPass(payload, result) {
   document.getElementById("passAttendeeRole").textContent = payload.user_type === "professional" ? "Professional" : "Student";
 
   const feeVal = Number(result.fee_amount || 0);
-  document.getElementById("passFeeInfo").textContent =
-    feeVal > 0 ? `${formatFee(feeVal)}${result.promo_code ? ` (${result.promo_code})` : ""} • Pay at Desk` : "Free Pass";
+  document.getElementById("passFeeInfo").textContent = feeVal > 0
+    ? result.payment_status === "paid"
+      ? `${formatFee(feeVal)} • Paid Online${result.payment_reference ? ` (${result.payment_reference})` : ""}`
+      : `${formatFee(feeVal)}${result.promo_code ? ` (${result.promo_code})` : ""} • Pay at Desk`
+    : "Free Pass";
 
   const qrBox = document.getElementById("passQrContainer");
   if (qrBox && window.EventNexusQR) qrBox.innerHTML = window.EventNexusQR.renderQRSvg(passCode, 118);
@@ -1430,6 +1444,14 @@ function renderDigitalPass(payload, result) {
     window.enhanceDigitalPassEnterprise(result);
   }
 }
+
+window.captureDigitalPassState = () => lastDigitalPass ? JSON.parse(JSON.stringify(lastDigitalPass)) : null;
+window.restoreDigitalPassState = (state) => {
+  if (!state?.payload || !state?.result || !state?.event) return false;
+  bookingEvent = state.event;
+  renderDigitalPass(state.payload, state.result);
+  return true;
+};
 
 /* ==========================================================================
    PAGE 4: ADMIN SAAS CONSOLE (admin.html)
@@ -1508,16 +1530,20 @@ function initAdminAuth() {
 
       try {
         const emailVal = document.getElementById("adminEmailInput")?.value.trim() || "";
+        const rememberMe = Boolean(document.getElementById("adminRememberMe")?.checked);
         const res = await fetch(`${API_BASE}/admin/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ email: emailVal, password: passInput.value })
+          body: JSON.stringify({ email: emailVal, password: passInput.value, remember_me: rememberMe })
         });
         const result = await res.json();
 
         if (res.ok && result.success) {
-          if (result.token) sessionStorage.setItem(SESSION_TOKEN_KEY, result.token);
+          if (result.token) {
+            if (typeof window.setAuthToken === "function") window.setAuthToken(result.token, rememberMe);
+            else sessionStorage.setItem(SESSION_TOKEN_KEY, result.token);
+          }
           passInput.value = "";
           if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(result.role, result.name);
           unlockAdminConsole();
@@ -1546,6 +1572,7 @@ function initAdminAuth() {
       await adminFetch("/admin/logout", { method: "POST" });
     } catch {}
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    localStorage.removeItem(SESSION_TOKEN_KEY);
     if (typeof window.navigate3D === "function") window.navigate3D("index.html", "back");
     else window.location.href = "index.html";
   });
@@ -2072,9 +2099,60 @@ function bindAdminModals() {
 }
 
 /* ==========================================================================
-   DATA LOADING & ANALYTICS RENDERING
+   DATA LOADING, SKELETON LOADERS & ANALYTICS RENDERING
    ========================================================================== */
+function renderAdminSkeletons() {
+  ["kpiTotalEvents", "kpiTotalRegs", "kpiRevenueCollected", "kpiCheckInRate"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = `<span class="sk sk-kpi-val"></span>`;
+  });
+  const trendEl = document.getElementById("overviewTrendChart");
+  if (trendEl) {
+    trendEl.innerHTML = `<div class="sk-chart-bars">${[38, 62, 48, 80, 56, 92, 70, 44, 76, 84, 60, 96, 68, 86]
+      .map((h) => `<span class="sk" style="height:${h}%;"></span>`)
+      .join("")}</div>`;
+  }
+  const makeRows = (cols) =>
+    Array.from({ length: 4 }, () =>
+      `<tr>${Array.from({ length: cols }, (_, i) => `<td><span class="sk sk-table-cell" style="width:${i === 0 ? 78 : 56}%;"></span></td>`).join("")}</tr>`
+    ).join("");
+  const evBody = document.getElementById("adminEventsBody");
+  if (evBody && adminState.events.length === 0) evBody.innerHTML = makeRows(6);
+  const attBody = document.getElementById("adminAttendeesBody");
+  if (attBody && adminState.registrations.length === 0) attBody.innerHTML = makeRows(7);
+  const promoBody = document.getElementById("adminPromosBody");
+  if (promoBody && adminState.promos.length === 0) promoBody.innerHTML = makeRows(6);
+  const auditBody = document.getElementById("adminAuditBody");
+  if (auditBody && adminState.auditLogs.length === 0) auditBody.innerHTML = makeRows(4);
+}
+
+let adminDeepLinkHandled = false;
+
+function handleAdminDeepLinks() {
+  if (adminDeepLinkHandled) return;
+  adminDeepLinkHandled = true;
+  const params = new URLSearchParams(window.location.search);
+  const manageId = params.get("manage");
+  const action = params.get("action");
+  const hashView = window.location.hash.replace(/^#/, "");
+
+  if (hashView && ADMIN_VIEW_META[hashView]) {
+    switchAdminView(hashView);
+  }
+  if (manageId) {
+    switchAdminView("events");
+    const target = adminState.events.find((e) => Number(e.event_id) === Number(manageId));
+    if (target) openEditEventModal(target.event_id);
+  } else if (action === "create") {
+    switchAdminView("events");
+    if (typeof window.openCreateEventModal === "function") window.openCreateEventModal();
+  }
+}
+
 async function refreshAdminData() {
+  if (adminState.events.length === 0 && adminState.registrations.length === 0) {
+    renderAdminSkeletons();
+  }
   try {
     const [evRes, regRes, promoRes, annRes, auditRes] = await Promise.all([
       fetch(`${API_BASE}/events`),
@@ -2106,6 +2184,7 @@ async function refreshAdminData() {
     if (typeof window.refreshEnterpriseAdminData === "function") window.refreshEnterpriseAdminData();
     const progEvId = document.getElementById("programEventSelect")?.value;
     if (progEvId && typeof window.loadProgramEnterpriseExtras === "function") window.loadProgramEnterpriseExtras(progEvId);
+    handleAdminDeepLinks();
   } catch (err) {
     console.error("Admin data refresh failed:", err);
     showToast("Connection error", "Could not load live metrics.", "error");

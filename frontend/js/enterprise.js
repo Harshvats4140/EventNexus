@@ -445,11 +445,62 @@
 
     const payBtn = document.getElementById("passPayOnlineBtn");
     if (payBtn && !isWait && fee > 0 && result.payment_status !== "paid") {
+      let pendingRazorpayVerification = null;
+      const getPendingStripePayment = () => {
+        try {
+          const pending = JSON.parse(sessionStorage.getItem("eventnexus_pending_payment") || "null");
+          return pending?.pass_code === passCode ? pending : null;
+        } catch { return null; }
+      };
       payBtn.style.display = "inline-flex";
+      if (getPendingStripePayment()) payBtn.textContent = "Retry Payment Confirmation";
       payBtn.onclick = async () => {
         payBtn.disabled = true;
-        payBtn.textContent = "Starting checkout...";
+        const pendingStripe = getPendingStripePayment();
+        payBtn.textContent = pendingStripe || pendingRazorpayVerification ? "Checking payment..." : "Starting checkout...";
         try {
+          if (pendingStripe) {
+            const response = await fetch(`${API_BASE}/payments/verify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ provider: "stripe", session_id: pendingStripe.session_id, pass_code: passCode })
+            });
+            const data = await response.json();
+            if (response.ok && data.success) {
+              sessionStorage.removeItem("eventnexus_pending_payment");
+              result.payment_status = "paid";
+              result.payment_reference = data.payment_reference;
+              payBtn.style.display = "none";
+              document.getElementById("passFeeInfo").textContent = `${formatFee(fee)} • Paid Online (${data.payment_reference})`;
+              showToast("Payment settled", "Your registration and invoice are ready.", "success");
+            } else {
+              showToast("Payment confirmation pending", data.error || "Try confirming again in a moment.", "info");
+              payBtn.disabled = false;
+              payBtn.textContent = "Retry Payment Confirmation";
+            }
+            return;
+          }
+
+          if (pendingRazorpayVerification) {
+            const response = await fetch(`${API_BASE}/payments/verify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pass_code: passCode, ...pendingRazorpayVerification })
+            });
+            const data = await response.json();
+            if (response.ok && data.success) {
+              pendingRazorpayVerification = null;
+              payBtn.style.display = "none";
+              document.getElementById("passFeeInfo").textContent = `${formatFee(fee)} • Paid Online (${data.payment_reference})`;
+              showToast("Payment settled", "Your invoice PDF is ready.", "success");
+            } else {
+              showToast("Payment confirmation pending", data.error || "Try confirming again in a moment.", "info");
+              payBtn.disabled = false;
+              payBtn.textContent = "Retry Payment Confirmation";
+            }
+            return;
+          }
+
           const orderRes = await fetch(`${API_BASE}/payments/create-order`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -464,38 +515,132 @@
           }
 
           if (orderData.provider === "stripe" && orderData.checkout_url) {
+            const state = window.captureDigitalPassState?.();
+            if (state && orderData.session_id) {
+              sessionStorage.setItem("eventnexus_pending_payment", JSON.stringify({
+                state,
+                session_id: orderData.session_id,
+                pass_code: passCode
+              }));
+            }
             window.location.href = orderData.checkout_url;
             return;
           }
 
-          // Sandbox instant verification flow (or Razorpay live hook)
-          const verifyRes = await fetch(`${API_BASE}/payments/verify`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              pass_code: passCode,
-              provider: orderData.provider,
-              order_id: orderData.order_id || orderData.order?.id || ""
-            })
-          });
-          const vData = await verifyRes.json();
-          if (verifyRes.ok && vData.success) {
-            payBtn.style.display = "none";
-            document.getElementById("passFeeInfo").textContent = `${formatFee(fee)} • Paid Online (${vData.payment_reference})`;
-            showToast("Payment settled", "Your invoice PDF is ready.", "success");
-          } else {
-            showToast("Payment pending", vData.error || "Complete payment at the event desk.", "info");
+          const verifyPayment = async (paymentDetails) => {
+            const verifyRes = await fetch(`${API_BASE}/payments/verify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pass_code: passCode, ...paymentDetails })
+            });
+            const vData = await verifyRes.json();
+            if (verifyRes.ok && vData.success) {
+              payBtn.style.display = "none";
+              document.getElementById("passFeeInfo").textContent = `${formatFee(fee)} • Paid Online (${vData.payment_reference})`;
+              showToast("Payment settled", "Your invoice PDF is ready.", "success");
+              return true;
+            }
+            showToast("Payment pending", vData.error || "Payment has not been confirmed yet.", "error");
+            return false;
+          };
+
+          if (orderData.provider === "razorpay") {
+            if (typeof window.Razorpay !== "function") throw new Error("Razorpay Checkout did not load. Refresh and try again.");
+            const checkout = new window.Razorpay({
+              key: orderData.key_id,
+              amount: orderData.order.amount,
+              currency: orderData.order.currency,
+              name: "EventNexus",
+              description: `Event registration: ${result.event_name || "Event pass"}`,
+              order_id: orderData.order.id,
+              prefill: { name: result.name || "", email: result.email || "" },
+              theme: { color: "#6d5efc" },
+              handler: async (response) => {
+                pendingRazorpayVerification = {
+                  provider: "razorpay",
+                  order_id: response.razorpay_order_id,
+                  payment_id: response.razorpay_payment_id,
+                  signature: response.razorpay_signature
+                };
+                let verified = false;
+                try { verified = await verifyPayment(pendingRazorpayVerification); }
+                catch { showToast("Payment confirmation pending", "Retry confirmation from the pass card in a moment.", "info"); }
+                if (verified) pendingRazorpayVerification = null;
+                if (!verified) {
+                  payBtn.disabled = false;
+                  payBtn.textContent = "Retry Payment Confirmation";
+                }
+              },
+              modal: {
+                ondismiss: () => {
+                  payBtn.disabled = false;
+                  payBtn.textContent = pendingRazorpayVerification ? "Retry Payment Confirmation" : "Pay Online Now";
+                }
+              }
+            });
+            checkout.on("payment.failed", () => {
+              payBtn.disabled = false;
+              payBtn.textContent = "Pay Online Now";
+              showToast("Payment failed", "No payment was recorded. You can try again.", "error");
+            });
+            checkout.open();
+            return;
+          }
+
+          const verified = await verifyPayment({ provider: orderData.provider, order_id: orderData.order_id || "" });
+          if (!verified) {
             payBtn.disabled = false;
             payBtn.textContent = "Pay Online Now";
           }
         } catch {
-          showToast("Network error", "Could not start online payment.", "error");
+          showToast("Checkout error", "Could not start online payment. Please try again.", "error");
           payBtn.disabled = false;
-          payBtn.textContent = "Pay Online Now";
+          payBtn.textContent = getPendingStripePayment() || pendingRazorpayVerification ? "Retry Payment Confirmation" : "Pay Online Now";
         }
       };
     }
   };
+
+  async function handleStripePaymentReturn() {
+    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    const cancelled = new URLSearchParams(window.location.search).get("payment_cancelled") === "1";
+    if (!sessionId && !cancelled) return;
+    let pending = null;
+    try { pending = JSON.parse(sessionStorage.getItem("eventnexus_pending_payment") || "null"); } catch {}
+    let clearPending = cancelled;
+    if (pending?.state && window.restoreDigitalPassState?.(pending.state)) {
+      if (sessionId && sessionId === pending.session_id) {
+        try {
+          const response = await fetch(`${API_BASE}/payments/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider: "stripe", session_id: sessionId, pass_code: pending.pass_code })
+          });
+          const data = await response.json();
+          if (response.ok && data.success) {
+            pending.state.result.payment_status = "paid";
+            pending.state.result.payment_reference = data.payment_reference;
+            window.restoreDigitalPassState(pending.state);
+            showToast("Payment settled", "Your registration and invoice are ready.", "success");
+            clearPending = true;
+          } else {
+            showToast("Payment confirmation pending", data.error || "Refresh this page in a moment to check again.", "info");
+          }
+        } catch {
+          showToast("Payment confirmation pending", "Your checkout returned, but the server could not confirm it yet.", "info");
+        }
+      } else if (cancelled) {
+        showToast("Checkout cancelled", "Your registration is saved and payment is still due.", "info");
+      }
+      if (clearPending) sessionStorage.removeItem("eventnexus_pending_payment");
+    }
+    if (clearPending) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("session_id");
+      cleanUrl.searchParams.delete("payment_cancelled");
+      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+  }
 
   // =========================================================================
   // ADMIN CONSOLE: RBAC + BADGES PDF + TIERS/QUESTIONS/POLLS/QA/TEAMS + ENTERPRISE TAB
@@ -644,8 +789,8 @@
 
     const [clubsRes, hooksRes, remRes, staffRes] = await Promise.all([
       fetch(`${API_BASE}/clubs`).catch(() => null),
-      adminFetch("/webhooks").catch(() => null),
-      adminFetch("/reminders/stats").catch(() => null),
+      document.body.classList.contains("role-super_admin") ? adminFetch("/webhooks").catch(() => null) : Promise.resolve(null),
+      document.body.classList.contains("role-super_admin") ? adminFetch("/reminders/stats").catch(() => null) : Promise.resolve(null),
       document.body.classList.contains("role-super_admin") ? adminFetch("/staff").catch(() => null) : Promise.resolve(null)
     ]);
 
@@ -656,6 +801,12 @@
         const cur = sel.value;
         sel.innerHTML = `<option value="">Default (All Ascent Circle)</option>` + clubs.map((c) => `<option value="${c.club_id}">${escapeHtml(c.name)}</option>`).join("");
         if (cur) sel.value = cur;
+      }
+      const staffClubSel = document.getElementById("staffClubId");
+      if (staffClubSel) {
+        const cur = staffClubSel.value;
+        staffClubSel.innerHTML = `<option value="">Select workspace</option>` + clubs.map((c) => `<option value="${c.club_id}">${escapeHtml(c.name)}</option>`).join("");
+        if (cur) staffClubSel.value = cur;
       }
       const list = document.getElementById("adminClubsList");
       if (list) {
@@ -716,7 +867,7 @@
                   <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
                     <div style="min-width:0; flex:1;">
                       <strong>${escapeHtml(h.name)}</strong> <span class="badge badge-neutral" style="font-size:10.5px;">${escapeHtml(h.channel_type)}</span>
-                      <div class="mono" style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis;">${escapeHtml(h.url)}</div>
+                      <div class="mono" style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis;">${escapeHtml(h.url_hint || "URL configured")}</div>
                     </div>
                     <div class="table-actions">
                       <button type="button" class="btn btn-secondary btn-sm" onclick="testAdminWebhook(${h.webhook_id})">Test</button>
@@ -830,6 +981,15 @@
     });
 
     // Staff RBAC form
+    const staffRoleSelect = document.getElementById("staffRole");
+    const staffWorkspaceSelect = document.getElementById("staffClubId");
+    staffRoleSelect?.addEventListener("change", () => {
+      const needsWorkspace = staffRoleSelect.value !== "super_admin";
+      if (staffWorkspaceSelect) {
+        staffWorkspaceSelect.required = needsWorkspace;
+        if (!needsWorkspace) staffWorkspaceSelect.value = "";
+      }
+    });
     document.getElementById("staffForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const res = await adminFetch("/staff", {
@@ -838,7 +998,8 @@
           name: document.getElementById("staffName").value.trim(),
           email: document.getElementById("staffEmail").value.trim(),
           password: document.getElementById("staffPassword").value,
-          role: document.getElementById("staffRole").value
+          role: document.getElementById("staffRole").value,
+          club_id: document.getElementById("staffClubId").value ? Number(document.getElementById("staffClubId").value) : null
         })
       });
       const data = await res.json();
@@ -968,7 +1129,10 @@
     const page = document.body.dataset.page;
     if (page === "portal") initPortalClubs();
     if (page === "event-detail") initEventDetailEnterprise();
-    if (page === "booking") initBookingEnterprise();
+    if (page === "booking") {
+      initBookingEnterprise();
+      handleStripePaymentReturn();
+    }
     if (page === "admin") initAdminEnterpriseBindings();
   });
 })();

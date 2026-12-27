@@ -187,6 +187,42 @@ async function sendPostEventFollowup({ attendee, event, registration, certUrl, r
   return true;
 }
 
+async function sendPasswordResetCode({ name, email, code }) {
+  if (!isConfigured()) return false;
+  const subject = `Your EventNexus password reset code: ${code}`;
+  const text = [
+    `Hello ${name || "Organizer"},`,
+    `Use the following 6-digit verification code to reset your EventNexus password (valid for 15 minutes):`,
+    `${code}`,
+    `If you did not request this reset, you can safely ignore this email.`,
+    `— EventNexus • Powered by Ascent Circle`
+  ].join("\n\n");
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;">
+      <p style="font-size:12px;font-weight:700;letter-spacing:0.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 8px;">EventNexus • Powered by Ascent Circle</p>
+      <h2 style="margin:0 0 12px;color:#0f172a;">Password Reset Code</h2>
+      <p style="color:#334155;font-size:14px;line-height:1.6;">Hello ${escapeHtml(name || "Organizer")}, enter the 6-digit code below within <strong>15 minutes</strong> to reset your password:</p>
+      <div style="margin:20px 0;padding:16px;background:#eef2ff;border-radius:10px;text-align:center;font-family:monospace;font-size:28px;font-weight:800;letter-spacing:0.25em;color:#312e81;">${escapeHtml(code)}</div>
+      <p style="color:#64748b;font-size:12.5px;">If you did not request a password reset, no action is required.</p>
+    </div>
+  `;
+  await transporter.sendMail({ from: emailFrom, to: email, subject, text, html });
+  return true;
+}
+
+async function sendWelcomeOrganizer({ name, email }) {
+  if (!isConfigured()) return false;
+  const subject = `Welcome to EventNexus — Your organizer account is ready`;
+  const text = `Hello ${name},\n\nYour EventNexus organizer account (${email}) is active. You can now create and manage events, ticket tiers, check-in, and reports.\n\n— EventNexus • Powered by Ascent Circle`;
+  const html = `
+    <p>Hello <strong>${escapeHtml(name)}</strong>,</p>
+    <p>Your EventNexus organizer account (<code>${escapeHtml(email)}</code>) is now active. You can create and manage events, QR check-ins, live polls, and analytics.</p>
+    <p style="color:#64748b;font-size:12px;">EventNexus • Powered by Ascent Circle</p>
+  `;
+  await transporter.sendMail({ from: emailFrom, to: email, subject, text, html });
+  return true;
+}
+
 module.exports = {
   isConfigured,
   sendRegistrationConfirmation,
@@ -194,5 +230,7 @@ module.exports = {
   sendWaitlistPromotion,
   sendEventAnnouncement,
   sendEventReminder,
-  sendPostEventFollowup
+  sendPostEventFollowup,
+  sendPasswordResetCode,
+  sendWelcomeOrganizer
 };

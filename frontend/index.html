@@ -114,9 +114,9 @@
       </div>
 
       <div class="hero-metrics" aria-label="Live EventNexus platform metrics">
-        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalEvents">—</div><div class="hero-metric-label">Active events</div></div>
-        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricUpcoming">—</div><div class="hero-metric-label">Coming up</div></div>
-        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalRegs">—</div><div class="hero-metric-label">Attendees joined</div></div>
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalEvents"><span class="sk sk-kpi-val"></span></div><div class="hero-metric-label">Active events</div></div>
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricUpcoming"><span class="sk sk-kpi-val"></span></div><div class="hero-metric-label">Coming up</div></div>
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalRegs"><span class="sk sk-kpi-val"></span></div><div class="hero-metric-label">Attendees joined</div></div>
       </div>
     </div>
   </section>
@@ -185,7 +185,36 @@
       </div>
 
       <div id="events-container" class="events-grid">
-        <!-- Populated dynamically -->
+        <div class="sk-event-card" aria-hidden="true">
+          <div class="sk sk-event-cover"></div>
+          <div class="sk-event-body">
+            <span class="sk sk-pill"></span>
+            <span class="sk sk-title"></span>
+            <span class="sk sk-line" style="width:92%;"></span>
+            <span class="sk sk-line" style="width:68%;"></span>
+            <span class="sk sk-line-sm" style="width:100%; margin-top:6px;"></span>
+          </div>
+        </div>
+        <div class="sk-event-card" aria-hidden="true">
+          <div class="sk sk-event-cover"></div>
+          <div class="sk-event-body">
+            <span class="sk sk-pill"></span>
+            <span class="sk sk-title"></span>
+            <span class="sk sk-line" style="width:88%;"></span>
+            <span class="sk sk-line" style="width:62%;"></span>
+            <span class="sk sk-line-sm" style="width:100%; margin-top:6px;"></span>
+          </div>
+        </div>
+        <div class="sk-event-card" aria-hidden="true">
+          <div class="sk sk-event-cover"></div>
+          <div class="sk-event-body">
+            <span class="sk sk-pill"></span>
+            <span class="sk sk-title"></span>
+            <span class="sk sk-line" style="width:84%;"></span>
+            <span class="sk sk-line" style="width:74%;"></span>
+            <span class="sk sk-line-sm" style="width:100%; margin-top:6px;"></span>
+          </div>
+        </div>
       </div>
 
       <!-- INTERACTIVE MONTHLY CALENDAR VIEW -->
@@ -261,6 +290,7 @@
   <script src="js/qr.js"></script>
   <script src="js/script.js"></script>
   <script src="js/enterprise.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/transitions3d.js"></script>
 </body>
 

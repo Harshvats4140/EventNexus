@@ -20,8 +20,32 @@ function verifyStaffPassword(password, storedHash) {
   return cand.length === exp.length && crypto.timingSafeEqual(cand, exp);
 }
 
-function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAudit }) {
+function getPublicBaseUrl(req) {
+  let raw = String(process.env.PUBLIC_APP_URL || "").trim();
+  if (!raw) {
+    if (process.env.NODE_ENV === "production") throw new Error("PUBLIC_APP_URL must be configured for production payment redirects.");
+    raw = `${req.protocol}://${req.get("host")}`;
+  }
+  const url = new URL(raw);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("PUBLIC_APP_URL must be a valid HTTP(S) origin.");
+  }
+  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+    throw new Error("PUBLIC_APP_URL must use HTTPS in production.");
+  }
+  return url.origin;
+}
+
+function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, lookupLimiter, logAudit }) {
   const router = express.Router();
+  const eventAdmin = (resolveEventId) => requireEventRole(["super_admin", "organizer"], resolveEventId);
+  const eventStaff = (resolveEventId) => requireEventRole(["super_admin", "organizer", "volunteer"], resolveEventId);
+  const eventFromChild = (table, idColumn, paramName) => async (req) => {
+    const id = Number(req.params[paramName]);
+    if (!Number.isInteger(id) || id < 1) return null;
+    const [rows] = await db.query(`SELECT event_id FROM ${table} WHERE ${idColumn} = ? LIMIT 1`, [id]);
+    return rows[0]?.event_id ?? null;
+  };
 
   // =========================================================================
   // 1. MULTI-CLUB / WORKSPACES
@@ -52,7 +76,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/clubs", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/clubs", requireRole(["super_admin"]), async (req, res) => {
     const name = String(req.body?.name || "").trim().slice(0, 120);
     const slug = String(req.body?.slug || name)
       .trim()
@@ -114,16 +138,23 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 120);
     const password = String(req.body?.password || "");
     const role = ["super_admin", "organizer", "volunteer"].includes(req.body?.role) ? req.body.role : "volunteer";
-    const club_id = req.body?.club_id ? Number(req.body.club_id) : null;
+    const club_id = role === "super_admin" ? null : (req.body?.club_id ? Number(req.body.club_id) : null);
 
     if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ success: false, error: "Valid name and email are required." });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ success: false, error: "Password must be at least 6 characters." });
+    if (password.length < 12 || password.length > 256) {
+      return res.status(400).json({ success: false, error: "Staff passwords must be 12–256 characters." });
+    }
+    if (role !== "super_admin" && (!Number.isInteger(club_id) || club_id < 1)) {
+      return res.status(400).json({ success: false, error: "Choose a club workspace for organizer and volunteer accounts." });
     }
 
     try {
+      if (club_id !== null) {
+        const [clubs] = await db.query("SELECT club_id FROM clubs WHERE club_id = ? LIMIT 1", [club_id]);
+        if (clubs.length === 0) return res.status(400).json({ success: false, error: "Selected club workspace was not found." });
+      }
       const hash = hashStaffPassword(password);
       const [result] = await db.query(
         "INSERT INTO staff_users (name, email, password_hash, role, club_id) VALUES (?, ?, ?, ?, ?)",
@@ -187,7 +218,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/events/:id/tiers", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/events/:id/tiers", eventAdmin((req) => req.params.id), async (req, res) => {
     const eventId = Number(req.params.id);
     const name = String(req.body?.name || "").trim().slice(0, 80);
     const price = Math.max(0, Math.round(Number(req.body?.price || 0) * 100) / 100);
@@ -207,7 +238,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.delete("/tiers/:tierId", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.delete("/tiers/:tierId", eventAdmin(eventFromChild("ticket_tiers", "tier_id", "tierId")), async (req, res) => {
     const id = Number(req.params.tierId);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid tier ID." });
     try {
@@ -240,7 +271,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/events/:id/questions", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/events/:id/questions", eventAdmin((req) => req.params.id), async (req, res) => {
     const eventId = Number(req.params.id);
     const label = String(req.body?.label || "").trim().slice(0, 160);
     const field_type = ["text", "select", "url", "checkbox"].includes(req.body?.field_type) ? req.body.field_type : "text";
@@ -266,7 +297,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.delete("/questions/:questionId", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.delete("/questions/:questionId", eventAdmin(eventFromChild("event_questions", "question_id", "questionId")), async (req, res) => {
     const id = Number(req.params.questionId);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid question ID." });
     try {
@@ -280,7 +311,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
   // =========================================================================
   // 5. HACKATHON TEAMS
   // =========================================================================
-  router.get("/events/:id/teams", requireRole(["super_admin", "organizer", "volunteer"]), async (req, res) => {
+  router.get("/events/:id/teams", eventStaff((req) => req.params.id), async (req, res) => {
     const eventId = Number(req.params.id);
     if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
     try {
@@ -345,7 +376,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/events/:id/polls", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/events/:id/polls", eventAdmin((req) => req.params.id), async (req, res) => {
     const eventId = Number(req.params.id);
     const question = String(req.body?.question || "").trim().slice(0, 240);
     const options = (Array.isArray(req.body?.options) ? req.body.options : String(req.body?.options || "").split(","))
@@ -401,7 +432,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.patch("/polls/:pollId/toggle", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.patch("/polls/:pollId/toggle", eventAdmin(eventFromChild("polls", "poll_id", "pollId")), async (req, res) => {
     const id = Number(req.params.pollId);
     try {
       const [rows] = await db.query("SELECT active FROM polls WHERE poll_id = ?", [id]);
@@ -413,7 +444,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.delete("/polls/:pollId", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.delete("/polls/:pollId", eventAdmin(eventFromChild("polls", "poll_id", "pollId")), async (req, res) => {
     try {
       await db.query("DELETE FROM polls WHERE poll_id = ?", [Number(req.params.pollId)]);
       res.json({ success: true });
@@ -451,7 +482,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.patch("/qa/:qaId/answer", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.patch("/qa/:qaId/answer", eventAdmin(eventFromChild("qa_questions", "qa_id", "qaId")), async (req, res) => {
     const id = Number(req.params.qaId);
     try {
       const [rows] = await db.query("SELECT answered FROM qa_questions WHERE qa_id = ?", [id]);
@@ -463,7 +494,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.delete("/qa/:qaId", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.delete("/qa/:qaId", eventAdmin(eventFromChild("qa_questions", "qa_id", "qaId")), async (req, res) => {
     try {
       await db.query("DELETE FROM qa_questions WHERE qa_id = ?", [Number(req.params.qaId)]);
       res.json({ success: true });
@@ -475,23 +506,27 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
   // =========================================================================
   // 7. WEBHOOKS (DISCORD / SLACK / GENERIC)
   // =========================================================================
-  router.get("/webhooks", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.get("/webhooks", requireRole(["super_admin"]), async (req, res) => {
     try {
-      const [rows] = await db.query("SELECT * FROM webhooks ORDER BY created_at DESC");
-      res.json(rows);
+      const [rows] = await db.query("SELECT webhook_id, name, channel_type, events_csv, active, created_at, url FROM webhooks ORDER BY created_at DESC");
+      res.json(rows.map((row) => {
+        let url_hint = "URL configured";
+        try { url_hint = new URL(row.url).host; } catch { /* Keep a non-secret fallback label. */ }
+        return { ...row, url: undefined, url_hint };
+      }));
     } catch {
       res.status(500).json({ error: "Failed to load webhooks." });
     }
   });
 
-  router.post("/webhooks", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/webhooks", requireRole(["super_admin"]), async (req, res) => {
     const name = String(req.body?.name || "").trim().slice(0, 100);
     const url = String(req.body?.url || "").trim().slice(0, 500);
     const channel_type = ["discord", "slack", "generic"].includes(req.body?.channel_type) ? req.body.channel_type : "discord";
     const events_csv = String(req.body?.events_csv || "registration.created,event.capacity_80,event.capacity_100,payment.recorded").slice(0, 240);
 
     if (name.length < 2 || !isSafeWebhookUrl(url)) {
-      return res.status(400).json({ success: false, error: "Valid name and public http(s) webhook URL are required." });
+      return res.status(400).json({ success: false, error: "A valid name and public HTTPS webhook URL are required." });
     }
     try {
       const [result] = await db.query(
@@ -505,7 +540,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/webhooks/:id/test", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.post("/webhooks/:id/test", requireRole(["super_admin"]), async (req, res) => {
     const id = Number(req.params.id);
     try {
       const [rows] = await db.query("SELECT * FROM webhooks WHERE webhook_id = ?", [id]);
@@ -523,7 +558,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.delete("/webhooks/:id", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.delete("/webhooks/:id", requireRole(["super_admin"]), async (req, res) => {
     try {
       await db.query("DELETE FROM webhooks WHERE webhook_id = ?", [Number(req.params.id)]);
       res.json({ success: true });
@@ -558,33 +593,48 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
       }
 
       const cfg = payments.getGatewayConfig();
+      if (cfg.provider === "sandbox" && process.env.NODE_ENV === "production") {
+        return res.status(503).json({ success: false, error: "Online payments are not configured for this deployment." });
+      }
       if (cfg.provider === "razorpay") {
         const order = await payments.createRazorpayOrder({
           amountInr: amount,
           receipt: rec.pass_code,
           notes: { event_name: rec.event_name, attendee: rec.name }
         });
-        await db.query("UPDATE registrations SET gateway_provider = 'razorpay', gateway_order_id = ? WHERE reg_id = ?", [order.id, rec.reg_id]);
+        const [saved] = await db.query(
+          "UPDATE registrations SET gateway_provider = 'razorpay', gateway_order_id = ? WHERE reg_id = ? AND payment_status <> 'paid'",
+          [order.id, rec.reg_id]
+        );
+        if (saved.affectedRows !== 1) return res.status(409).json({ success: false, error: "This registration has already been paid." });
         return res.json({ success: true, provider: "razorpay", key_id: cfg.publicKey, order });
       }
 
       if (cfg.provider === "stripe") {
-        const origin = `${req.protocol}://${req.get("host")}`;
+        const origin = getPublicBaseUrl(req);
         const session = await payments.createStripeCheckoutSession({
           amountInr: amount,
           eventName: rec.event_name,
           passCode: rec.pass_code,
           customerEmail: rec.email,
-          successUrl: `${origin}/booking.html?event_id=${rec.event_id}&paid=${encodeURIComponent(rec.pass_code)}`,
-          cancelUrl: `${origin}/booking.html?event_id=${rec.event_id}`
+          successUrl: `${origin}/booking.html?event_id=${rec.event_id}&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${origin}/booking.html?event_id=${rec.event_id}&payment_cancelled=1`
         });
-        await db.query("UPDATE registrations SET gateway_provider = 'stripe', gateway_order_id = ? WHERE reg_id = ?", [session.id, rec.reg_id]);
+        const [saved] = await db.query(
+          "UPDATE registrations SET gateway_provider = 'stripe', gateway_order_id = ? WHERE reg_id = ? AND payment_status <> 'paid'",
+          [session.id, rec.reg_id]
+        );
+        if (saved.affectedRows !== 1) return res.status(409).json({ success: false, error: "This registration has already been paid." });
         return res.json({ success: true, provider: "stripe", checkout_url: session.url, session_id: session.id });
       }
 
       // Sandbox / Offline mode when no live gateway keys are configured
       const orderId = `SBX_${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
-      await db.query("UPDATE registrations SET gateway_provider = 'sandbox', gateway_order_id = ? WHERE reg_id = ?", [orderId, rec.reg_id]);
+      const [saved] = await db.query(
+        "UPDATE registrations SET gateway_provider = 'sandbox', gateway_order_id = ? WHERE reg_id = ? AND payment_status <> 'paid'",
+        [orderId, rec.reg_id]
+      );
+      if (saved.affectedRows !== 1) return res.status(409).json({ success: false, error: "This registration has already been paid." });
       res.json({ success: true, provider: "sandbox", order_id: orderId, amount_inr: amount });
     } catch (err) {
       console.error("Create payment order error:", err);
@@ -594,10 +644,15 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
 
   router.post("/payments/verify", lookupLimiter, async (req, res) => {
     const passCode = String(req.body?.pass_code || "").trim().toUpperCase();
-    const provider = String(req.body?.provider || "sandbox");
+    const provider = String(req.body?.provider || "");
     const orderId = String(req.body?.order_id || "");
+    const sessionId = String(req.body?.session_id || "");
     const paymentId = String(req.body?.payment_id || "");
     const signature = String(req.body?.signature || "");
+
+    if (!passCode || !["razorpay", "stripe", "sandbox"].includes(provider)) {
+      return res.status(400).json({ success: false, error: "Pass code and a supported payment provider are required." });
+    }
 
     try {
       const [rows] = await db.query(
@@ -608,30 +663,88 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
       );
       if (rows.length === 0) return res.status(404).json({ success: false, error: "Pass not found." });
       const rec = rows[0];
+      const expectedOrderId = provider === "stripe" ? sessionId : orderId;
+      if (rec.gateway_provider !== provider || !expectedOrderId || rec.gateway_order_id !== expectedOrderId) {
+        return res.status(409).json({ success: false, error: "Payment order does not match this registration." });
+      }
 
+      const amountMinor = Math.round(Number(rec.fee_amount) * 100);
+      if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) {
+        return res.status(400).json({ success: false, error: "This registration has no payable balance." });
+      }
+
+      let refId;
       if (provider === "razorpay") {
-        const ok = payments.verifyRazorpaySignature({ orderId, paymentId, signature });
-        if (!ok) return res.status(400).json({ success: false, error: "Invalid Razorpay payment signature." });
-      } else if (provider === "sandbox") {
+        if (!payments.verifyRazorpaySignature({ orderId, paymentId, signature })) {
+          return res.status(400).json({ success: false, error: "Invalid Razorpay payment signature." });
+        }
+        const payment = await payments.getRazorpayPayment(paymentId);
+        if (payment.order_id !== orderId || Number(payment.amount) !== amountMinor || String(payment.currency).toUpperCase() !== "INR" || payment.status !== "captured") {
+          return res.status(400).json({ success: false, error: "Razorpay payment is not captured for the expected amount and order." });
+        }
+        refId = paymentId;
+      } else if (provider === "stripe") {
+        const session = await payments.getStripeCheckoutSession(sessionId);
+        if (
+          session.id !== sessionId || session.status !== "complete" || session.payment_status !== "paid" ||
+          Number(session.amount_total) !== amountMinor || String(session.currency).toLowerCase() !== "inr" ||
+          String(session.metadata?.pass_code || "").toUpperCase() !== rec.pass_code
+        ) {
+          return res.status(400).json({ success: false, error: "Stripe checkout is not paid for the expected registration and amount." });
+        }
+        refId = String(session.payment_intent || session.id);
+      } else {
         if (process.env.NODE_ENV === "production") {
           return res.status(403).json({ success: false, error: "Sandbox payment verification is disabled in production." });
         }
+        refId = orderId;
       }
 
-      const refId = paymentId || `TXN_${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-      await db.query(
-        `UPDATE registrations
-         SET payment_status = 'paid', payment_method = 'upi', payment_reference = ?,
-             gateway_provider = ?, gateway_payment_id = ?, paid_at = NOW()
-         WHERE reg_id = ?`,
-        [refId, provider, refId, rec.reg_id]
-      );
+      const conn = await db.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [lockedRows] = await conn.query(
+          "SELECT payment_status, gateway_provider, gateway_order_id, gateway_payment_id, pass_code FROM registrations WHERE reg_id = ? FOR UPDATE",
+          [rec.reg_id]
+        );
+        const locked = lockedRows[0];
+        if (!locked || locked.gateway_provider !== provider || locked.gateway_order_id !== expectedOrderId) {
+          await conn.rollback();
+          return res.status(409).json({ success: false, error: "Payment order changed. Start checkout again." });
+        }
+        if (locked.payment_status === "paid") {
+          await conn.rollback();
+          if (locked.gateway_payment_id === refId) return res.json({ success: true, payment_reference: refId, already_paid: true });
+          return res.status(409).json({ success: false, error: "This registration has already been paid." });
+        }
+        const [duplicateRows] = await conn.query(
+          "SELECT reg_id FROM registrations WHERE gateway_payment_id = ? AND reg_id <> ? LIMIT 1",
+          [refId, rec.reg_id]
+        );
+        if (duplicateRows.length > 0) {
+          await conn.rollback();
+          return res.status(409).json({ success: false, error: "This payment was already applied to another registration." });
+        }
+        await conn.query(
+          `UPDATE registrations
+           SET payment_status = 'paid', payment_method = 'other', payment_reference = ?,
+               gateway_payment_id = ?, paid_at = NOW()
+           WHERE reg_id = ? AND payment_status <> 'paid'`,
+          [refId, refId, rec.reg_id]
+        );
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback().catch(() => {});
+        if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "This payment was already applied." });
+        throw err;
+      } finally {
+        conn.release();
+      }
 
       logAudit("ONLINE_PAYMENT_VERIFIED", "registration", rec.reg_id, `Verified ${provider} payment ${refId} (INR ${rec.fee_amount})`, rec.email);
       dispatchEventWebhooks(db, "payment.recorded", "Online Payment Received", `${rec.name} paid INR ${Number(rec.fee_amount).toFixed(2)} for ${rec.event_name}`, {
         Provider: provider.toUpperCase(),
-        Reference: refId,
-        Pass: rec.pass_code
+        Reference: refId
       });
 
       mailer
@@ -675,7 +788,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
   // =========================================================================
   // 9. PRINTABLE LANYARD NAME BADGES PDF (6-UP A4 WITH QR)
   // =========================================================================
-  router.get("/events/:id/badges-pdf", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.get("/events/:id/badges-pdf", eventAdmin((req) => req.params.id), async (req, res) => {
     const eventId = Number(req.params.id);
     if (!Number.isInteger(eventId) || eventId < 1) return res.status(400).json({ error: "Invalid event ID." });
     try {
@@ -699,7 +812,17 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
   // =========================================================================
   // 10. OFFLINE PWA CHECK-IN BATCH SYNC (VOLUNTEER + ORGANIZER)
   // =========================================================================
-  router.post("/registrations/offline-sync", requireRole(["super_admin", "organizer", "volunteer"]), async (req, res) => {
+  router.post("/registrations/offline-sync", eventStaff(async (req) => {
+    const codes = [...new Set((Array.isArray(req.body?.items) ? req.body.items : [])
+      .map((item) => String(item?.pass_code || "").trim().toUpperCase())
+      .filter(Boolean))];
+    if (codes.length === 0) return [];
+    const [rows] = await db.query(
+      `SELECT DISTINCT event_id FROM registrations WHERE UPPER(pass_code) IN (${codes.map(() => "?").join(", ")})`,
+      codes
+    );
+    return rows.map((row) => row.event_id);
+  }), async (req, res) => {
     const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 200) : [];
     if (items.length === 0) return res.json({ success: true, synced: 0, failed: 0 });
 
@@ -728,7 +851,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
   // =========================================================================
   // 11. AUTOMATED REMINDER DRIP CONTROLS
   // =========================================================================
-  router.get("/reminders/stats", requireRole(["super_admin", "organizer"]), async (req, res) => {
+  router.get("/reminders/stats", requireRole(["super_admin"]), async (req, res) => {
     try {
       const [rows] = await db.query(
         "SELECT reminder_type, COUNT(*) AS count FROM reminder_logs GROUP BY reminder_type"
@@ -739,8 +862,8 @@ function createEnterpriseRouter({ db, mailer, requireRole, lookupLimiter, logAud
     }
   });
 
-  router.post("/reminders/run", requireRole(["super_admin", "organizer"]), async (req, res) => {
-    const origin = `${req.protocol}://${req.get("host")}`;
+  router.post("/reminders/run", requireRole(["super_admin"]), async (req, res) => {
+    const origin = getPublicBaseUrl(req);
     const stats = await runReminderCycle(db, mailer, origin);
     logAudit("REMINDERS_RUN", "scheduler", null, `Checked ${stats.checked} registrations (24h:${stats.sent_24h}, 1h:${stats.sent_1h}, post:${stats.sent_post})`, req.admin.name);
     res.json({ success: true, stats });
