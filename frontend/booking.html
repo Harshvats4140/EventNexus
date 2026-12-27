@@ -2,76 +2,325 @@
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <title>Event Registration</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <!-- CSS -->
-    <link rel="stylesheet" href="css/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Complete your EventNexus registration, apply promo codes, and receive a verified QR pass and calendar invite. Powered by Ascent Circle.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <title>Complete Registration — EventNexus</title>
+  <link rel="stylesheet" href="css/styles.css">
 </head>
 
-<body>
+<body data-page="booking">
 
-<!-- ================= NAVBAR ================= -->
-<div class="navbar">
-    📝 Event Registration
-</div>
+  <!-- ================= TOP NAVIGATION ================= -->
+  <header class="top-nav">
+    <div class="container-narrow top-nav-inner">
+      <div style="display:flex; align-items:center; gap:18px;">
+        <a href="index.html" class="brand">
+          <span class="brand-lockup"><img src="eventnexus-logo.png" alt="EventNexus. Discover. Register. Experience."></span>
+        </a>
 
+        <a href="index.html" id="backToEventLink" class="btn btn-ghost btn-sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 19-7-7 7-7"></path>
+            <path d="M19 12H5"></path>
+          </svg>
+          Back to Event
+        </a>
+      </div>
 
-<!-- ================= FORM CONTAINER ================= -->
-<div class="container">
+      <div class="nav-actions">
+        <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme"></button>
+      </div>
+    </div>
+  </header>
 
-    <h2>Register for Event</h2>
+  <!-- ================= BOOKING CHECKOUT LAYOUT ================= -->
+  <main class="booking-page">
+    <div class="container-narrow">
+      <div class="booking-grid">
 
-    <form id="regForm">
+        <!-- LEFT COLUMN: REGISTRATION FORM -->
+        <div>
+          <div class="surface-card" id="bookingFormCard">
+            <div class="stepper">
+              <div class="step-item active">
+                <span class="step-num">1</span>
+                <span>Attendee Details</span>
+              </div>
+              <div class="step-line"></div>
+              <div class="step-item">
+                <span class="step-num">2</span>
+                <span>Digital QR Pass</span>
+              </div>
+            </div>
 
-        <!-- NAME -->
-        <input type="text" id="name" placeholder="Full Name" required>
+            <div style="margin-bottom:22px;">
+              <h1 style="font-size:22px; font-weight:800; margin-bottom:5px;" id="bookingHeading">Complete your registration</h1>
+              <p style="font-size:14px; color:var(--text-secondary);" id="bookingSubheading">Fill in your details below to lock in your seat and generate a scannable QR pass.</p>
+            </div>
 
-        <!-- EMAIL -->
-        <input type="email" id="email" placeholder="Email Address" required>
+            <div class="waitlist-banner" id="waitlistBanner">
+              <div style="font-weight:700; font-size:14px; margin-bottom:4px;">Event is currently at capacity — Waitlist Open</div>
+              <p style="font-size:13px; color:var(--text-secondary);">Submit the form below to join the waitlist. If a confirmed seat opens up, the earliest waitlisted attendee is automatically promoted.</p>
+            </div>
 
-        <!-- UID -->
-        <input type="text" id="uid" placeholder="College UID / ID" required>
+            <form id="regForm" style="margin-top:16px;">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="name">Full Name <span class="req">*</span></label>
+                  <input type="text" id="name" class="input-control" placeholder="e.g. Aarav Sharma" required>
+                </div>
 
-        <!-- COLLEGE -->
-        <input type="text" id="college" placeholder="College / Organization" required>
+                <div class="form-group">
+                  <label class="form-label" for="email">Email Address <span class="req">*</span></label>
+                  <input type="email" id="email" class="input-control" placeholder="you@university.edu" required>
+                </div>
 
-        <!-- PHONE -->
-        <input type="tel" id="phone" placeholder="Phone Number" required>
+                <div class="form-group">
+                  <label class="form-label" for="uid">College UID / Employee ID <span class="req">*</span></label>
+                  <input type="text" id="uid" class="input-control mono" placeholder="e.g. 24BCY70246" required>
+                </div>
 
-        <!-- USER TYPE -->
-        <select id="userType" required>
-            <option value="">Select Participant Type</option>
-            <option value="student">🎓 Student</option>
-            <option value="professional">💼 Professional</option>
-        </select>
+                <div class="form-group">
+                  <label class="form-label" for="phone">Phone Number <span class="req">*</span></label>
+                  <input type="tel" id="phone" class="input-control" placeholder="+91 98765 43210" required>
+                </div>
 
-        <!-- SUBMIT -->
-        <button type="submit">Register Now</button>
+                <div class="form-group full">
+                  <label class="form-label" for="college">College / Organization <span class="req">*</span></label>
+                  <input type="text" id="college" class="input-control" placeholder="e.g. Chandigarh University or Acme Labs" required>
+                </div>
 
-    </form>
+                <div class="form-group full">
+                  <span class="form-label">Participant Type <span class="req">*</span></span>
+                  <input type="hidden" id="userType" value="student">
 
-    <!-- MESSAGE -->
-    <p id="message"></p>
+                  <div class="role-cards">
+                    <div class="role-card selected" data-role="student" role="button" tabindex="0">
+                      <div class="role-card-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                          <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                        </svg>
+                      </div>
+                      <div>
+                        <div class="role-card-title">Student</div>
+                        <div class="role-card-sub">University, college, or school learner</div>
+                      </div>
+                    </div>
 
-</div>
+                    <div class="role-card" data-role="professional" role="button" tabindex="0">
+                      <div class="role-card-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <rect width="20" height="14" x="2" y="7" rx="2" ry="2"></rect>
+                          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                        </svg>
+                      </div>
+                      <div>
+                        <div class="role-card-title">Professional</div>
+                        <div class="role-card-sub">Industry engineer, founder, or researcher</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
+                <!-- MULTI-TIER TICKET SELECTOR (SHOWN WHEN TIERS CONFIGURED) -->
+                <div class="form-group full" id="ticketTierGroup" style="display:none;">
+                  <span class="form-label">Select Ticket Tier <span class="req">*</span></span>
+                  <input type="hidden" id="selectedTierId" value="">
+                  <div class="tier-cards" id="bookingTierCards"></div>
+                </div>
 
-<!-- ================= INFO BOX ================= -->
-<div class="container" style="margin-top:20px;">
-    <h3>📌 Important Information</h3>
-    <ul style="text-align:left;">
-        <li>All your details will be securely stored in the database.</li>
-        <li>For limited events, registration closes once slots are full.</li>
-        <li>Please ensure your UID and contact details are correct.</li>
-    </ul>
-</div>
+                <!-- HACKATHON TEAM REGISTRATION (SHOWN WHEN TEAM MODE ENABLED) -->
+                <div class="form-group full" id="hackathonTeamGroup" style="display:none;">
+                  <span class="form-label">Hackathon Team Registration</span>
+                  <div class="filter-pills" style="margin-bottom:10px; width:fit-content;">
+                    <button type="button" class="filter-pill active" data-team-mode="solo">Individual</button>
+                    <button type="button" class="filter-pill" data-team-mode="create">Create Team</button>
+                    <button type="button" class="filter-pill" data-team-mode="join">Join via Code</button>
+                  </div>
+                  <input type="hidden" id="teamModeInput" value="solo">
+                  <div id="teamCreateWrap" style="display:none;">
+                    <input type="text" id="teamNameInput" class="input-control" placeholder="Enter your team name (e.g. Quantum Builders)">
+                  </div>
+                  <div id="teamJoinWrap" style="display:none;">
+                    <input type="text" id="teamInviteInput" class="input-control mono" placeholder="Enter invite code (e.g. TM-8A12F3C4)" style="text-transform:uppercase;">
+                  </div>
+                </div>
 
+                <!-- DYNAMIC CUSTOM REGISTRATION QUESTIONS -->
+                <div class="form-group full" id="customQuestionsGroup" style="display:none;">
+                  <span class="form-label" style="margin-bottom:4px;">Additional Event Questions</span>
+                  <div id="customQuestionsFields" class="form-grid"></div>
+                </div>
 
-<!-- ================= SCRIPT ================= -->
-<script src="js/script.js"></script>
+                <!-- PROMO CODE BOX (SHOWN FOR PAID EVENTS) -->
+                <div class="form-group full" id="promoCodeGroup" style="display:none;">
+                  <label class="form-label" for="promoCodeInput">Promo / Discount Code <span class="form-hint">(Optional)</span></label>
+                  <div class="promo-row">
+                    <input type="text" id="promoCodeInput" class="input-control mono" placeholder="e.g. STUDENT50" style="text-transform:uppercase;">
+                    <button type="button" class="btn btn-secondary" id="applyPromoBtn">Apply</button>
+                  </div>
+                  <div id="promoStatusMsg"></div>
+                </div>
+              </div>
 
+              <div id="formAlert" class="form-alert" role="alert"></div>
+
+              <div style="margin-top:24px;">
+                <button type="submit" id="regSubmitBtn" class="btn btn-primary btn-lg btn-full">
+                  Confirm Seat & Generate QR Pass
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- POST-REGISTRATION DIGITAL PASS WITH QR CODE -->
+          <div class="pass-card" id="digitalPassCard" style="display:none;">
+            <div id="passSuccessNotice" class="form-alert show success" style="margin:0; border-radius:0; border-left:none; border-right:none; border-top:none;" role="status" aria-live="polite">
+              <span>Registration confirmed successfully. Save or print your QR pass below.</span>
+            </div>
+            <div class="pass-header" id="passHeader">
+              <div>
+                <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; opacity:0.88; margin-bottom:4px;" id="passStatusBanner">Confirmed Attendee Pass</div>
+                <h2 style="color:#fff; font-size:22px; font-weight:800;" id="passEventName">—</h2>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:11px; opacity:0.82; text-transform:uppercase;">Pass Code</div>
+                <div class="mono" style="font-size:18px; font-weight:700;" id="passCode">EVR-1A2B3C4D5E6F77889900</div>
+              </div>
+            </div>
+
+            <div class="pass-body">
+              <div class="pass-top-split">
+                <div class="pass-grid" style="flex:1; min-width:240px;">
+                  <div>
+                    <div class="pass-field-label">Attendee</div>
+                    <div class="pass-field-value" id="passAttendeeName">—</div>
+                  </div>
+                  <div>
+                    <div class="pass-field-label">Email</div>
+                    <div class="pass-field-value" id="passAttendeeEmail">—</div>
+                  </div>
+                  <div>
+                    <div class="pass-field-label">ID / UID</div>
+                    <div class="pass-field-value mono" id="passAttendeeUid">—</div>
+                  </div>
+                  <div>
+                    <div class="pass-field-label">Participant Role</div>
+                    <div class="pass-field-value" id="passAttendeeRole">—</div>
+                  </div>
+                  <div>
+                    <div class="pass-field-label">Organization</div>
+                    <div class="pass-field-value" id="passAttendeeOrg">—</div>
+                  </div>
+                  <div>
+                    <div class="pass-field-label">Fee / Payment</div>
+                    <div class="pass-field-value mono" id="passFeeInfo">Free</div>
+                  </div>
+                </div>
+
+                <div class="qr-frame">
+                  <div id="passQrContainer"></div>
+                  <span class="qr-caption" id="passQrLabel">SCAN AT CHECK-IN</span>
+                </div>
+              </div>
+
+              <div class="pass-perforation"></div>
+
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <div>
+                  <div class="pass-field-label">Date & Venue</div>
+                  <div class="pass-field-value" id="passEventDate">—</div>
+                  <div style="font-size:13px; color:var(--text-secondary);" id="passEventLocation">—</div>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="passPayOnlineBtn" style="display:none;">Pay Online Now</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="passInvoiceBtn" style="display:none;">Invoice PDF</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="passCertBtn">Certificate PDF</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="passCalendarBtn">Add to Calendar (.ics)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Pass</button>
+                  <a href="index.html" class="btn btn-dark btn-sm">Browse Events</a>
+                </div>
+                <div id="passExtraMeta" style="width:100%; font-size:12.5px; color:var(--text-secondary); margin-top:6px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: LIVE EVENT ORDER SUMMARY -->
+        <aside class="sticky-sidebar-card" style="padding:0; overflow:hidden;">
+          <div class="event-cover cover-indigo" id="summaryCover" style="height:108px;">
+            <div class="date-chip">
+              <span class="date-chip-month" id="summaryMonth">—</span>
+              <span class="date-chip-day" id="summaryDay">--</span>
+            </div>
+            <span class="cover-pill" id="summaryCoverPill">Free Entry</span>
+          </div>
+
+          <div style="padding:22px;">
+            <div style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:4px;">Order Summary</div>
+            <h3 id="summaryEventName" style="font-size:17px; font-weight:700; margin-bottom:14px;">Loading event...</h3>
+
+            <div class="summary-list">
+              <div class="summary-row">
+                <span>Date & Time</span>
+                <span id="summaryEventDate">—</span>
+              </div>
+              <div class="summary-row">
+                <span>Location</span>
+                <span id="summaryEventLocation">—</span>
+              </div>
+              <div class="summary-row">
+                <span>Availability</span>
+                <span id="summaryEventCapacity">—</span>
+              </div>
+              <div class="summary-row" id="summaryDiscountRow" style="display:none; color:var(--success);">
+                <span>Promo Discount</span>
+                <span id="summaryDiscountVal" class="mono" style="color:var(--success);">-INR 0.00</span>
+              </div>
+              <div class="summary-row">
+                <span>Total Payable</span>
+                <span id="summaryTotalFee" class="mono">Free</span>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px; color:var(--text-muted);">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <path d="m9 11 3 3L22 4"></path>
+                </svg>
+                <span>Instant scannable QR pass & calendar invite</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>Transactional seat lock prevents overbooking</span>
+              </div>
+              <div style="margin-top:8px; padding-top:10px; border-top:1px solid var(--border); font-size:11.5px; color:var(--text-muted); text-align:center;">
+                EventNexus &bull; Powered by <strong style="color:var(--text-secondary);">Ascent Circle</strong>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </div>
+  </main>
+
+  <script src="js/qr.js"></script>
+  <script src="js/script.js"></script>
+  <script src="js/enterprise.js"></script>
+  <script src="js/transitions3d.js"></script>
 </body>
 
 </html>

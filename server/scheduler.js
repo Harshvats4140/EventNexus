@@ -1,0 +1,94 @@
+/**
+ * Automated Event Reminder & Post-Event Drip Scheduler
+ * Sends deduplicated 24h, 1h, and post-event certificate/review emails.
+ */
+
+async function runReminderCycle(db, mailer, publicBaseUrl = "") {
+  const stats = { checked: 0, sent_24h: 0, sent_1h: 0, sent_post: 0, mailerConfigured: mailer.isConfigured() };
+  if (!mailer.isConfigured()) return stats;
+
+  const base = (publicBaseUrl || process.env.PUBLIC_APP_URL || "http://localhost:2000").replace(/\/$/, "");
+  const now = Date.now();
+
+  try {
+    const [rows] = await db.query(`
+      SELECT
+        r.reg_id, r.pass_code, r.checked_in,
+        u.name, u.email,
+        e.event_id, e.event_name, e.event_date, e.event_time, e.location
+      FROM registrations r
+      JOIN users u ON r.user_id = u.user_id
+      JOIN events e ON r.event_id = e.event_id
+      WHERE (r.status IS NULL OR r.status = 'confirmed')
+        AND e.event_date BETWEEN DATE_SUB(CURDATE(), INTERVAL 2 DAY) AND DATE_ADD(CURDATE(), INTERVAL 2 DAY)
+    `);
+
+    stats.checked = rows.length;
+
+    for (const row of rows) {
+      const d = new Date(row.event_date);
+      const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const timeStr = row.event_time && /^\d{1,2}:\d{2}/.test(row.event_time) ? row.event_time.slice(0, 5) : "10:00";
+      const startMs = new Date(`${ymd}T${timeStr}:00`).getTime();
+      if (Number.isNaN(startMs)) continue;
+
+      const hoursUntil = (startMs - now) / 3600000;
+      let targetType = null;
+      if (hoursUntil > 1.5 && hoursUntil <= 25) targetType = "24h";
+      else if (hoursUntil > 0 && hoursUntil <= 1.5) targetType = "1h";
+      else if (hoursUntil <= -2 && hoursUntil >= -48) targetType = "post_event";
+
+      if (!targetType) continue;
+
+      const [existing] = await db.query(
+        "SELECT reminder_id FROM reminder_logs WHERE reg_id = ? AND reminder_type = ?",
+        [row.reg_id, targetType]
+      );
+      if (existing.length > 0) continue;
+
+      try {
+        if (targetType === "post_event") {
+          await mailer.sendPostEventFollowup({
+            attendee: { name: row.name, email: row.email },
+            event: row,
+            registration: row,
+            certUrl: `${base}/api/certificate?pass_code=${encodeURIComponent(row.pass_code)}`,
+            reviewUrl: `${base}/events.html?id=${row.event_id}`
+          });
+          stats.sent_post++;
+        } else {
+          await mailer.sendEventReminder({
+            attendee: { name: row.name, email: row.email },
+            event: row,
+            registration: row,
+            windowLabel: targetType === "1h" ? "in 1 hour" : "tomorrow"
+          });
+          if (targetType === "1h") stats.sent_1h++;
+          else stats.sent_24h++;
+        }
+
+        await db.query(
+          "INSERT IGNORE INTO reminder_logs (reg_id, reminder_type) VALUES (?, ?)",
+          [row.reg_id, targetType]
+        );
+      } catch (err) {
+        console.error(`[scheduler] Failed ${targetType} email for reg #${row.reg_id}:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error("[scheduler] Cycle error:", err.message);
+  }
+
+  return stats;
+}
+
+function startReminderScheduler(db, mailer) {
+  const intervalMs = 15 * 60 * 1000; // Every 15 minutes
+  const timer = setInterval(() => {
+    runReminderCycle(db, mailer).catch(() => {});
+  }, intervalMs);
+  timer.unref();
+  return timer;
+}
+
+module.exports = { runReminderCycle, startReminderScheduler };

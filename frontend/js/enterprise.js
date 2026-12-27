@@ -1,0 +1,974 @@
+/* ==========================================================================
+   EVENTNEXUS ENTERPRISE MODULE (Powered by Ascent Circle)
+   PWA Offline Sync • Multi-Club Portals • Ticket Tiers • Hackathon Teams •
+   Custom Forms • Live Polls & Q&A • Online Payments • Badges PDF • RBAC • Webhooks
+   ========================================================================== */
+(function () {
+  const OFFLINE_QUEUE_KEY = "eventnexus_offline_checkin_queue";
+
+  // 1. Register PWA Service Worker
+  if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
+
+  // Helper to read/write offline gate check-in queue
+  function getOfflineQueue() {
+    try {
+      return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  }
+
+  function saveOfflineQueue(list) {
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(list));
+    updateOfflineSyncUi();
+  }
+
+  function updateOfflineSyncUi() {
+    const bar = document.getElementById("offlineSyncBar");
+    const label = document.getElementById("offlineSyncLabel");
+    if (!bar || !label) return;
+    const q = getOfflineQueue();
+    if (q.length > 0 || !navigator.onLine) {
+      bar.style.display = "flex";
+      label.textContent = !navigator.onLine
+        ? `Offline Mode • ${q.length} queued scans`
+        : `Pending Sync • ${q.length} offline scans`;
+    } else {
+      bar.style.display = "none";
+    }
+  }
+
+  window.queueOfflineCheckIn = function (passCode) {
+    const q = getOfflineQueue();
+    if (!q.some((i) => i.pass_code === passCode)) {
+      q.push({ pass_code: passCode, scanned_at: new Date().toISOString() });
+      saveOfflineQueue(q);
+    }
+  };
+
+  async function syncOfflineQueueNow() {
+    const q = getOfflineQueue();
+    if (q.length === 0 || !navigator.onLine) return;
+    try {
+      const res = await adminFetch("/registrations/offline-sync", {
+        method: "POST",
+        body: JSON.stringify({ items: q })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        saveOfflineQueue([]);
+        if (typeof setInlineMessage === "function") {
+          setInlineMessage("checkInStatusMsg", `Synced ${data.synced} offline gate scans successfully.`, "success", 6000);
+        }
+        if (typeof showToast === "function") {
+          showToast("Offline scans synced", `${data.synced} verified (${data.failed} unmatched).`, "success");
+        }
+        if (typeof refreshAdminData === "function") refreshAdminData();
+      }
+    } catch {
+      // Retry later when online
+    }
+  }
+
+  window.addEventListener("online", () => {
+    updateOfflineSyncUi();
+    syncOfflineQueueNow();
+  });
+  window.addEventListener("offline", updateOfflineSyncUi);
+
+  // =========================================================================
+  // PUBLIC PORTAL: MULTI-CLUB / TENANT WORKSPACES
+  // =========================================================================
+  let activeClubId = "all";
+
+  async function initPortalClubs() {
+    const strip = document.getElementById("clubStrip");
+    if (!strip) return;
+
+    const pathMatch = window.location.pathname.match(/^\/c\/([a-z0-9-]+)\/?$/i);
+    const urlSlug = pathMatch ? pathMatch[1].toLowerCase() : new URLSearchParams(window.location.search).get("club");
+
+    try {
+      const res = await fetch(`${API_BASE}/clubs`);
+      if (!res.ok) return;
+      const clubs = await res.json();
+      if (!Array.isArray(clubs) || clubs.length === 0) return;
+
+      strip.style.display = "flex";
+      const renderChips = () => {
+        strip.innerHTML =
+          `<button type="button" class="club-chip ${activeClubId === "all" ? "active" : ""}" data-club-id="all">All Ascent Circle</button>` +
+          clubs
+            .map(
+              (c) => `
+              <button type="button" class="club-chip ${String(activeClubId) === String(c.club_id) ? "active" : ""}" data-club-id="${c.club_id}" data-accent="${escapeHtml(c.accent_color || "#4f46e5")}">
+                <span class="club-dot" style="background:${escapeHtml(c.accent_color || "#4f46e5")};"></span>
+                ${escapeHtml(c.name)}
+              </button>`
+            )
+            .join("");
+
+        strip.querySelectorAll("[data-club-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeClubId = btn.dataset.clubId;
+            window._activeClubFilter = activeClubId;
+            const color = btn.dataset.accent || "#4f46e5";
+            document.documentElement.style.setProperty("--accent", activeClubId === "all" ? "#4f46e5" : color);
+            renderChips();
+            if (typeof renderPortalView === "function") renderPortalView();
+          });
+        });
+      };
+
+      if (urlSlug) {
+        const matched = clubs.find((c) => c.slug.toLowerCase() === urlSlug.toLowerCase());
+        if (matched) {
+          activeClubId = String(matched.club_id);
+          window._activeClubFilter = activeClubId;
+          if (matched.accent_color) document.documentElement.style.setProperty("--accent", matched.accent_color);
+        }
+      }
+      renderChips();
+    } catch {
+      // Optional clubs strip
+    }
+  }
+
+  // =========================================================================
+  // EVENT DETAIL: TICKET TIERS + LIVE POLLS + UPVOTED Q&A
+  // =========================================================================
+  async function initEventDetailEnterprise() {
+    const eventId = new URLSearchParams(window.location.search).get("id");
+    if (!eventId) return;
+
+    // Ticket Tiers
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/tiers`);
+      if (res.ok) {
+        const data = await res.json();
+        const tiers = data.tiers || [];
+        const card = document.getElementById("eventTiersCard");
+        const list = document.getElementById("eventTiersList");
+        if (card && list && tiers.length > 0) {
+          card.style.display = "block";
+          list.innerHTML = tiers
+            .map((t) => {
+              const rem = t.max_slots ? Math.max(0, Number(t.max_slots) - Number(t.sold_count || 0)) : null;
+              return `
+                <div class="tier-card" style="cursor:default;">
+                  <div style="font-weight:700; font-size:14.5px; margin-bottom:4px;">${escapeHtml(t.name)}</div>
+                  <div class="mono" style="font-size:16px; font-weight:800; color:var(--accent); margin-bottom:4px;">${formatFee(t.price)}</div>
+                  <div style="font-size:12px; color:var(--text-muted);">${rem === null ? "Open quota" : rem === 0 ? "Sold out" : `${rem} of ${t.max_slots} left`}</div>
+                </div>
+              `;
+            })
+            .join("");
+        }
+      }
+    } catch {}
+
+    // Live Polls & Q&A
+    async function loadLiveEngage() {
+      try {
+        const res = await fetch(`${API_BASE}/events/${eventId}/engage`);
+        if (!res.ok) return;
+        const data = await res.json();
+        renderPublicPolls(data.polls || []);
+        renderPublicQa(data.qa || []);
+      } catch {}
+    }
+
+    function renderPublicPolls(polls) {
+      const wrap = document.getElementById("livePollsContainer");
+      const div = document.getElementById("engageDivider");
+      if (!wrap) return;
+      const activePolls = polls.filter((p) => p.active);
+      if (div) div.style.display = activePolls.length > 0 ? "block" : "none";
+      if (activePolls.length === 0) {
+        wrap.innerHTML = "";
+        return;
+      }
+
+      const votedSet = new Set(JSON.parse(localStorage.getItem("eventnexus_voted_polls") || "[]"));
+      wrap.innerHTML = activePolls
+        .map((p) => {
+          const total = (p.votes || []).reduce((s, v) => s + Number(v || 0), 0);
+          const alreadyVoted = votedSet.has(p.poll_id);
+          return `
+            <div class="poll-card">
+              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                <strong style="font-size:14px;">${escapeHtml(p.question)}</strong>
+                <span class="mono" style="font-size:11.5px; color:var(--text-muted);">${total} votes</span>
+              </div>
+              ${(p.options || [])
+                .map((opt, idx) => {
+                  const count = Number((p.votes || [])[idx] || 0);
+                  const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                  return `
+                    <button type="button" class="poll-option-btn" ${alreadyVoted ? "disabled" : ""} onclick="voteLivePoll(${p.poll_id}, ${idx})">
+                      <span class="poll-option-fill" style="width:${pct}%;"></span>
+                      <span style="position:relative; z-index:1; font-weight:500;">${escapeHtml(opt)}</span>
+                      <span class="mono" style="position:relative; z-index:1; font-size:12px; color:var(--text-secondary);">${pct}% (${count})</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderPublicQa(items) {
+      const list = document.getElementById("liveQaList");
+      if (!list) return;
+      if (items.length === 0) {
+        list.innerHTML = `<p style="font-size:13px; color:var(--text-muted);">No audience questions yet. Be the first to ask!</p>`;
+        return;
+      }
+      list.innerHTML = items
+        .map(
+          (q) => `
+          <div class="qa-item">
+            <button type="button" class="upvote-btn" onclick="upvoteQaQuestion(${q.qa_id})" title="Upvote question">
+              <span>▲</span>
+              <span>${q.upvotes}</span>
+            </button>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
+                <strong style="font-size:13px;">${escapeHtml(q.author_name)}</strong>
+                ${q.answered ? `<span class="badge badge-success" style="font-size:10.5px;">Answered</span>` : ""}
+              </div>
+              <p style="font-size:13.5px; color:var(--text-primary);">${escapeHtml(q.question)}</p>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    window.voteLivePoll = async function (pollId, optionIndex) {
+      const res = await fetch(`${API_BASE}/polls/${pollId}/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ option_index: optionIndex })
+      });
+      if (res.ok) {
+        const voted = JSON.parse(localStorage.getItem("eventnexus_voted_polls") || "[]");
+        if (!voted.includes(pollId)) voted.push(pollId);
+        localStorage.setItem("eventnexus_voted_polls", JSON.stringify(voted));
+        showToast("Vote recorded", "Thanks for participating!", "success");
+        loadLiveEngage();
+      }
+    };
+
+    window.upvoteQaQuestion = async function (qaId) {
+      const res = await fetch(`${API_BASE}/qa/${qaId}/upvote`, { method: "POST" });
+      if (res.ok) loadLiveEngage();
+    };
+
+    document.getElementById("qaSubmitForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const qInput = document.getElementById("qaQuestionInput");
+      const aInput = document.getElementById("qaAuthorInput");
+      const res = await fetch(`${API_BASE}/events/${eventId}/qa`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          author_name: aInput?.value.trim() || "Attendee",
+          question: qInput?.value.trim() || ""
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        qInput.value = "";
+        setInlineMessage("qaFormMsg", "Your question has been added to the live speaker queue.", "success", 4000);
+        loadLiveEngage();
+      } else {
+        setInlineMessage("qaFormMsg", data.error || "Could not submit question.", "error");
+      }
+    });
+
+    loadLiveEngage();
+  }
+
+  // =========================================================================
+  // BOOKING CHECKOUT: TIERS + HACKATHON TEAMS + CUSTOM QUESTIONS + ONLINE PAY
+  // =========================================================================
+  let bookingQuestions = [];
+
+  async function initBookingEnterprise() {
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get("event_id") || params.get("id");
+    if (!eventId) return;
+
+    // 1. Ticket Tiers
+    try {
+      const [evRes, tierRes, qRes] = await Promise.all([
+        fetch(`${API_BASE}/events/${eventId}`),
+        fetch(`${API_BASE}/events/${eventId}/tiers`),
+        fetch(`${API_BASE}/events/${eventId}/questions`)
+      ]);
+
+      if (evRes.ok) {
+        const ev = await evRes.json();
+        if (ev.team_enabled) {
+          const teamGroup = document.getElementById("hackathonTeamGroup");
+          if (teamGroup) teamGroup.style.display = "flex";
+          document.querySelectorAll("[data-team-mode]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              document.querySelectorAll("[data-team-mode]").forEach((b) => b.classList.remove("active"));
+              btn.classList.add("active");
+              const mode = btn.dataset.teamMode;
+              document.getElementById("teamModeInput").value = mode;
+              document.getElementById("teamCreateWrap").style.display = mode === "create" ? "block" : "none";
+              document.getElementById("teamJoinWrap").style.display = mode === "join" ? "block" : "none";
+            });
+          });
+        }
+      }
+
+      if (tierRes.ok) {
+        const { tiers = [] } = await tierRes.json();
+        const group = document.getElementById("ticketTierGroup");
+        const cards = document.getElementById("bookingTierCards");
+        if (group && cards && tiers.length > 0) {
+          group.style.display = "flex";
+          cards.innerHTML = tiers
+            .map((t, idx) => {
+              const rem = t.max_slots ? Math.max(0, Number(t.max_slots) - Number(t.sold_count || 0)) : null;
+              return `
+                <div class="tier-card ${idx === 0 ? "selected" : ""}" data-tier-id="${t.tier_id}" data-tier-price="${t.price}">
+                  <div style="font-weight:700; font-size:14px;">${escapeHtml(t.name)}</div>
+                  <div class="mono" style="font-size:15px; font-weight:800; color:var(--accent); margin:3px 0;">${formatFee(t.price)}</div>
+                  <div style="font-size:11.5px; color:var(--text-muted);">${rem === null ? "Available" : rem === 0 ? "Sold out" : `${rem} left`}</div>
+                </div>
+              `;
+            })
+            .join("");
+
+          const selectTier = (cardEl) => {
+            cards.querySelectorAll(".tier-card").forEach((c) => c.classList.remove("selected"));
+            cardEl.classList.add("selected");
+            document.getElementById("selectedTierId").value = cardEl.dataset.tierId;
+            const price = Number(cardEl.dataset.tierPrice || 0);
+            document.getElementById("summaryTotalFee").textContent = formatFee(price);
+            const promoGroup = document.getElementById("promoCodeGroup");
+            if (promoGroup) promoGroup.style.display = price > 0 ? "flex" : "none";
+          };
+
+          const first = cards.querySelector(".tier-card");
+          if (first) selectTier(first);
+          cards.querySelectorAll(".tier-card").forEach((c) => c.addEventListener("click", () => selectTier(c)));
+        }
+      }
+
+      if (qRes.ok) {
+        const { questions = [] } = await qRes.json();
+        bookingQuestions = questions;
+        const group = document.getElementById("customQuestionsGroup");
+        const fields = document.getElementById("customQuestionsFields");
+        if (group && fields && questions.length > 0) {
+          group.style.display = "flex";
+          fields.innerHTML = questions
+            .map((q) => {
+              const reqStar = q.required ? `<span class="req">*</span>` : "";
+              const reqAttr = q.required ? "required" : "";
+              if (q.field_type === "select") {
+                return `
+                  <div class="form-group">
+                    <label class="form-label" for="cq_${q.question_id}">${escapeHtml(q.label)} ${reqStar}</label>
+                    <select id="cq_${q.question_id}" class="select-control" style="width:100%;" ${reqAttr}>
+                      <option value="">Select...</option>
+                      ${(q.options || []).map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}
+                    </select>
+                  </div>`;
+              }
+              if (q.field_type === "checkbox") {
+                return `
+                  <div class="form-group full">
+                    <label style="display:inline-flex; align-items:center; gap:8px; font-size:13.5px;">
+                      <input type="checkbox" id="cq_${q.question_id}" ${reqAttr}>
+                      <span>${escapeHtml(q.label)} ${reqStar}</span>
+                    </label>
+                  </div>`;
+              }
+              return `
+                <div class="form-group">
+                  <label class="form-label" for="cq_${q.question_id}">${escapeHtml(q.label)} ${reqStar}</label>
+                  <input type="${q.field_type === "url" ? "url" : "text"}" id="cq_${q.question_id}" class="input-control" placeholder="${q.field_type === "url" ? "https://..." : "Your answer"}" ${reqAttr}>
+                </div>`;
+            })
+            .join("");
+        }
+      }
+    } catch {}
+  }
+
+  window.getEnterpriseRegistrationExtras = function () {
+    const custom_answers = {};
+    bookingQuestions.forEach((q) => {
+      const el = document.getElementById(`cq_${q.question_id}`);
+      if (!el) return;
+      custom_answers[q.question_id] = q.field_type === "checkbox" ? (el.checked ? "Yes" : "") : el.value.trim();
+    });
+    const tierIdVal = document.getElementById("selectedTierId")?.value;
+    const teamMode = document.getElementById("teamModeInput")?.value || "solo";
+    return {
+      tier_id: tierIdVal ? Number(tierIdVal) : null,
+      team_mode: teamMode === "solo" ? "" : teamMode,
+      team_name: document.getElementById("teamNameInput")?.value.trim() || "",
+      team_invite_code: document.getElementById("teamInviteInput")?.value.trim().toUpperCase() || "",
+      custom_answers
+    };
+  };
+
+  window.enhanceDigitalPassEnterprise = function (result) {
+    const passCode = result.pass_code || "";
+    const fee = Number(result.fee_amount || 0);
+    const isWait = result.status === "waitlisted";
+
+    const extraEl = document.getElementById("passExtraMeta");
+    if (extraEl && result.team_name) {
+      extraEl.innerHTML = `Team: <strong>${escapeHtml(result.team_name)}</strong> &bull; Share Invite Code: <code class="mono" style="color:var(--accent); font-weight:700;">${escapeHtml(result.team_invite_code)}</code>`;
+    }
+
+    const invBtn = document.getElementById("passInvoiceBtn");
+    if (invBtn && !isWait) {
+      invBtn.style.display = "inline-flex";
+      invBtn.onclick = () => window.open(`${API_BASE}/invoice?pass_code=${encodeURIComponent(passCode)}`, "_blank");
+    }
+
+    const payBtn = document.getElementById("passPayOnlineBtn");
+    if (payBtn && !isWait && fee > 0 && result.payment_status !== "paid") {
+      payBtn.style.display = "inline-flex";
+      payBtn.onclick = async () => {
+        payBtn.disabled = true;
+        payBtn.textContent = "Starting checkout...";
+        try {
+          const orderRes = await fetch(`${API_BASE}/payments/create-order`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pass_code: passCode })
+          });
+          const orderData = await orderRes.json();
+          if (!orderRes.ok || !orderData.success) {
+            showToast("Checkout error", orderData.error || "Could not start payment.", "error");
+            payBtn.disabled = false;
+            payBtn.textContent = "Pay Online Now";
+            return;
+          }
+
+          if (orderData.provider === "stripe" && orderData.checkout_url) {
+            window.location.href = orderData.checkout_url;
+            return;
+          }
+
+          // Sandbox instant verification flow (or Razorpay live hook)
+          const verifyRes = await fetch(`${API_BASE}/payments/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pass_code: passCode,
+              provider: orderData.provider,
+              order_id: orderData.order_id || orderData.order?.id || ""
+            })
+          });
+          const vData = await verifyRes.json();
+          if (verifyRes.ok && vData.success) {
+            payBtn.style.display = "none";
+            document.getElementById("passFeeInfo").textContent = `${formatFee(fee)} • Paid Online (${vData.payment_reference})`;
+            showToast("Payment settled", "Your invoice PDF is ready.", "success");
+          } else {
+            showToast("Payment pending", vData.error || "Complete payment at the event desk.", "info");
+            payBtn.disabled = false;
+            payBtn.textContent = "Pay Online Now";
+          }
+        } catch {
+          showToast("Network error", "Could not start online payment.", "error");
+          payBtn.disabled = false;
+          payBtn.textContent = "Pay Online Now";
+        }
+      };
+    }
+  };
+
+  // =========================================================================
+  // ADMIN CONSOLE: RBAC + BADGES PDF + TIERS/QUESTIONS/POLLS/QA/TEAMS + ENTERPRISE TAB
+  // =========================================================================
+  window.applyStaffRoleUi = function (role, name) {
+    const cleanRole = role || "super_admin";
+    document.body.classList.remove("role-super_admin", "role-organizer", "role-volunteer");
+    document.body.classList.add(`role-${cleanRole}`);
+    const badge = document.getElementById("staffRoleBadge");
+    if (badge) {
+      badge.textContent =
+        cleanRole === "volunteer" ? "Volunteer" : cleanRole === "organizer" ? "Organizer" : "Super Admin";
+    }
+    if (cleanRole === "volunteer" && typeof switchAdminView === "function") {
+      switchAdminView("attendees");
+      if (typeof setInlineMessage === "function") {
+        setInlineMessage("adminGlobalBanner", `Signed in as ${name || "Volunteer"} (Scanner-Only Gate Mode).`, "success", 5000);
+      }
+    }
+  };
+
+  window.downloadEventBadgesPdf = function (eventId) {
+    if (!eventId) return;
+    window.open(`${API_BASE}/events/${eventId}/badges-pdf`, "_blank");
+  };
+
+  async function loadProgramEnterpriseExtras(eventId) {
+    if (!eventId) return;
+    const [tierRes, qRes, engRes, teamRes] = await Promise.all([
+      fetch(`${API_BASE}/events/${eventId}/tiers`).catch(() => null),
+      fetch(`${API_BASE}/events/${eventId}/questions`).catch(() => null),
+      fetch(`${API_BASE}/events/${eventId}/engage`).catch(() => null),
+      adminFetch(`/events/${eventId}/teams`).catch(() => null)
+    ]);
+
+    if (tierRes?.ok) {
+      const { tiers = [] } = await tierRes.json();
+      const el = document.getElementById("adminTiersList");
+      if (el) {
+        el.innerHTML =
+          tiers.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No ticket tiers configured (uses default event fee).</p>`
+            : tiers
+                .map(
+                  (t) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+                    <div><strong>${escapeHtml(t.name)}</strong> <span class="mono" style="color:var(--accent); margin-left:6px;">${formatFee(t.price)}</span> <span style="font-size:12px; color:var(--text-muted);">(${t.sold_count || 0}/${t.max_slots || "∞"})</span></div>
+                    <button type="button" class="btn-icon-sm danger" onclick="deleteTicketTier(${t.tier_id})">${ICONS.trash}</button>
+                  </div>`
+                )
+                .join("");
+      }
+    }
+
+    if (qRes?.ok) {
+      const { questions = [] } = await qRes.json();
+      const el = document.getElementById("adminQuestionsList");
+      if (el) {
+        el.innerHTML =
+          questions.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No custom registration fields added.</p>`
+            : questions
+                .map(
+                  (q) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+                    <div><strong>${escapeHtml(q.label)}</strong> <span class="badge badge-neutral" style="font-size:10.5px;">${escapeHtml(q.field_type)}</span> ${q.required ? `<span class="badge badge-accent" style="font-size:10.5px;">Required</span>` : ""}</div>
+                    <button type="button" class="btn-icon-sm danger" onclick="deleteCustomQuestion(${q.question_id})">${ICONS.trash}</button>
+                  </div>`
+                )
+                .join("");
+      }
+    }
+
+    if (engRes?.ok) {
+      const { polls = [], qa = [] } = await engRes.json();
+      const pEl = document.getElementById("adminPollsList");
+      if (pEl) {
+        pEl.innerHTML =
+          polls.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No live polls created yet.</p>`
+            : polls
+                .map((p) => {
+                  const total = (p.votes || []).reduce((s, v) => s + Number(v || 0), 0);
+                  return `
+                    <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+                      <div><strong>${escapeHtml(p.question)}</strong> <span class="mono" style="font-size:11.5px; color:var(--text-muted);">(${total} votes • ${p.active ? "Open" : "Closed"})</span></div>
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAdminPoll(${p.poll_id})">${p.active ? "Close" : "Reopen"}</button>
+                        <button type="button" class="btn-icon-sm danger" onclick="deleteAdminPoll(${p.poll_id})">${ICONS.trash}</button>
+                      </div>
+                    </div>`;
+                })
+                .join("");
+      }
+
+      const qEl = document.getElementById("adminQaList");
+      if (qEl) {
+        qEl.innerHTML =
+          qa.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No audience questions submitted yet.</p>`
+            : qa
+                .map(
+                  (item) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+                    <div style="flex:1; min-width:0;">
+                      <span class="mono" style="color:var(--accent); font-weight:700;">▲${item.upvotes}</span>
+                      <strong style="margin-left:6px; font-size:13px;">${escapeHtml(item.question)}</strong>
+                      <span style="font-size:11.5px; color:var(--text-muted);"> — ${escapeHtml(item.author_name)}</span>
+                    </div>
+                    <div class="table-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAdminQaAnswer(${item.qa_id})">${item.answered ? "Answered ✓" : "Mark Answered"}</button>
+                      <button type="button" class="btn-icon-sm danger" onclick="deleteAdminQa(${item.qa_id})">${ICONS.trash}</button>
+                    </div>
+                  </div>`
+                )
+                .join("");
+      }
+    }
+
+    if (teamRes?.ok) {
+      const { teams = [] } = await teamRes.json();
+      const tEl = document.getElementById("adminTeamsList");
+      if (tEl) {
+        tEl.innerHTML =
+          teams.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No hackathon teams registered for this event yet.</p>`
+            : `<div style="display:flex; flex-direction:column; gap:10px;">${teams
+                .map(
+                  (tm) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:flex-start;">
+                    <div>
+                      <div style="font-weight:700; font-size:14px;">${escapeHtml(tm.team_name)} <span class="mono" style="font-size:12px; color:var(--accent); margin-left:6px;">${escapeHtml(tm.invite_code)}</span></div>
+                      <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">Members (${tm.member_count}/${tm.max_members}): ${escapeHtml(tm.members || "None")}</div>
+                    </div>
+                  </div>`
+                )
+                .join("")}</div>`;
+      }
+    }
+  }
+
+  window.loadProgramEnterpriseExtras = loadProgramEnterpriseExtras;
+
+  async function refreshEnterpriseAdminData() {
+    if (document.body.classList.contains("role-volunteer")) return;
+
+    const [clubsRes, hooksRes, remRes, staffRes] = await Promise.all([
+      fetch(`${API_BASE}/clubs`).catch(() => null),
+      adminFetch("/webhooks").catch(() => null),
+      adminFetch("/reminders/stats").catch(() => null),
+      document.body.classList.contains("role-super_admin") ? adminFetch("/staff").catch(() => null) : Promise.resolve(null)
+    ]);
+
+    if (clubsRes?.ok) {
+      const clubs = await clubsRes.json();
+      const sel = document.getElementById("eventClubId");
+      if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = `<option value="">Default (All Ascent Circle)</option>` + clubs.map((c) => `<option value="${c.club_id}">${escapeHtml(c.name)}</option>`).join("");
+        if (cur) sel.value = cur;
+      }
+      const list = document.getElementById("adminClubsList");
+      if (list) {
+        list.innerHTML = clubs
+          .map(
+            (c) => `
+            <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span class="club-dot" style="width:12px; height:12px; background:${escapeHtml(c.accent_color)};"></span>
+                <div>
+                  <strong>${escapeHtml(c.name)}</strong> <a href="/c/${escapeHtml(c.slug)}" target="_blank" class="mono" style="font-size:12px; color:var(--accent); margin-left:6px;">/c/${escapeHtml(c.slug)} ↗</a>
+                  <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(c.tagline || "")} (${c.event_count || 0} events)</div>
+                </div>
+              </div>
+              <button type="button" class="btn-icon-sm danger superadmin-only" onclick="deleteClubWorkspace(${c.club_id})">${ICONS.trash}</button>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    if (staffRes?.ok) {
+      const staff = await staffRes.json();
+      const tbody = document.getElementById("adminStaffBody");
+      if (tbody) {
+        tbody.innerHTML =
+          staff.length === 0
+            ? `<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:20px;">No additional staff accounts created yet.</td></tr>`
+            : staff
+                .map(
+                  (s) => `
+                  <tr>
+                    <td><div class="cell-primary">${escapeHtml(s.name)}</div><div class="cell-secondary">${escapeHtml(s.email)}</div></td>
+                    <td><span class="badge badge-accent">${escapeHtml(s.role)}</span></td>
+                    <td><span class="badge ${s.active ? "badge-success" : "badge-neutral"}">${s.active ? "Active" : "Disabled"}</span></td>
+                    <td>
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleStaffUser(${s.staff_id})">${s.active ? "Disable" : "Enable"}</button>
+                        <button type="button" class="btn-icon-sm danger" onclick="deleteStaffUser(${s.staff_id})">${ICONS.trash}</button>
+                      </div>
+                    </td>
+                  </tr>`
+                )
+                .join("");
+      }
+    }
+
+    if (hooksRes?.ok) {
+      const hooks = await hooksRes.json();
+      const list = document.getElementById("adminWebhooksList");
+      if (list) {
+        list.innerHTML =
+          hooks.length === 0
+            ? `<p style="font-size:13px; color:var(--text-muted);">No Discord or Slack webhooks configured yet.</p>`
+            : hooks
+                .map(
+                  (h) => `
+                  <div class="agenda-item" style="justify-content:space-between; align-items:center; padding:10px 12px;">
+                    <div style="min-width:0; flex:1;">
+                      <strong>${escapeHtml(h.name)}</strong> <span class="badge badge-neutral" style="font-size:10.5px;">${escapeHtml(h.channel_type)}</span>
+                      <div class="mono" style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis;">${escapeHtml(h.url)}</div>
+                    </div>
+                    <div class="table-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="testAdminWebhook(${h.webhook_id})">Test</button>
+                      <button type="button" class="btn-icon-sm danger" onclick="deleteAdminWebhook(${h.webhook_id})">${ICONS.trash}</button>
+                    </div>
+                  </div>`
+                )
+                .join("");
+      }
+    }
+
+    if (remRes?.ok) {
+      const data = await remRes.json();
+      const box = document.getElementById("reminderStatsBox");
+      if (box) {
+        const counts = Object.fromEntries((data.breakdown || []).map((r) => [r.reminder_type, r.count]));
+        box.innerHTML = `
+          <div class="summary-list">
+            <div class="summary-row"><span>SMTP Delivery Engine</span><span><span class="badge ${data.mailer_configured ? "badge-success" : "badge-warning"}">${data.mailer_configured ? "Configured" : "SMTP Not Set"}</span></span></div>
+            <div class="summary-row"><span>24-Hour Reminders Sent</span><span class="mono">${counts["24h"] || 0}</span></div>
+            <div class="summary-row"><span>1-Hour Reminders Sent</span><span class="mono">${counts["1h"] || 0}</span></div>
+            <div class="summary-row"><span>Post-Event Certificate Drips</span><span class="mono">${counts["post_event"] || 0}</span></div>
+          </div>
+        `;
+      }
+    }
+  }
+
+  window.refreshEnterpriseAdminData = refreshEnterpriseAdminData;
+
+  function initAdminEnterpriseBindings() {
+    document.getElementById("syncOfflineBtn")?.addEventListener("click", syncOfflineQueueNow);
+    updateOfflineSyncUi();
+
+    const progSel = document.getElementById("programEventSelect");
+    progSel?.addEventListener("change", () => loadProgramEnterpriseExtras(progSel.value));
+
+    document.getElementById("programBadgesPdfBtn")?.addEventListener("click", () => {
+      const id = progSel?.value;
+      if (!id) return showToast("Select event", "Choose an event first to print lanyard badges.", "info");
+      window.downloadEventBadgesPdf(id);
+    });
+
+    // Tier form
+    document.getElementById("tierForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const evId = progSel?.value;
+      if (!evId) return setInlineMessage("tierFormMsg", "Select an event above first.", "error");
+      const res = await adminFetch(`/events/${evId}/tiers`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("tierName").value.trim(),
+          price: Number(document.getElementById("tierPrice").value || 0),
+          max_slots: document.getElementById("tierSlots").value ? Number(document.getElementById("tierSlots").value) : null
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        setInlineMessage("tierFormMsg", "Ticket tier added.", "success", 4000);
+        loadProgramEnterpriseExtras(evId);
+      } else {
+        setInlineMessage("tierFormMsg", data.error || "Failed to add tier.", "error");
+      }
+    });
+
+    // Custom question form
+    document.getElementById("questionForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const evId = progSel?.value;
+      if (!evId) return setInlineMessage("questionFormMsg", "Select an event above first.", "error");
+      const res = await adminFetch(`/events/${evId}/questions`, {
+        method: "POST",
+        body: JSON.stringify({
+          label: document.getElementById("qLabel").value.trim(),
+          field_type: document.getElementById("qType").value,
+          options: document.getElementById("qOptions").value,
+          required: document.getElementById("qRequired").checked
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        setInlineMessage("questionFormMsg", "Custom field added to checkout form.", "success", 4000);
+        loadProgramEnterpriseExtras(evId);
+      } else {
+        setInlineMessage("questionFormMsg", data.error || "Failed to add field.", "error");
+      }
+    });
+
+    // Poll form
+    document.getElementById("pollForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const evId = progSel?.value;
+      if (!evId) return setInlineMessage("pollFormMsg", "Select an event above first.", "error");
+      const res = await adminFetch(`/events/${evId}/polls`, {
+        method: "POST",
+        body: JSON.stringify({
+          question: document.getElementById("pollQuestion").value.trim(),
+          options: document.getElementById("pollOptions").value
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        setInlineMessage("pollFormMsg", "Live poll published to event page.", "success", 4000);
+        loadProgramEnterpriseExtras(evId);
+      } else {
+        setInlineMessage("pollFormMsg", data.error || "Failed to create poll.", "error");
+      }
+    });
+
+    // Staff RBAC form
+    document.getElementById("staffForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await adminFetch("/staff", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("staffName").value.trim(),
+          email: document.getElementById("staffEmail").value.trim(),
+          password: document.getElementById("staffPassword").value,
+          role: document.getElementById("staffRole").value
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        setInlineMessage("staffFormMsg", "Staff account created.", "success", 4000);
+        refreshEnterpriseAdminData();
+      } else {
+        setInlineMessage("staffFormMsg", data.error || "Failed to create staff.", "error");
+      }
+    });
+
+    // Club workspace form
+    document.getElementById("clubForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await adminFetch("/clubs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("clubName").value.trim(),
+          slug: document.getElementById("clubSlug").value.trim(),
+          tagline: document.getElementById("clubTagline").value.trim(),
+          accent_color: document.getElementById("clubColor").value
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        document.getElementById("clubColor").value = "#4f46e5";
+        setInlineMessage("clubFormMsg", `Club portal live at /c/${data.slug}`, "success", 5000);
+        refreshEnterpriseAdminData();
+      } else {
+        setInlineMessage("clubFormMsg", data.error || "Failed to create club.", "error");
+      }
+    });
+
+    // Webhook form
+    document.getElementById("webhookForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await adminFetch("/webhooks", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("whName").value.trim(),
+          channel_type: document.getElementById("whChannel").value,
+          url: document.getElementById("whUrl").value.trim()
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        e.target.reset();
+        setInlineMessage("webhookFormMsg", "Webhook saved and active.", "success", 4000);
+        refreshEnterpriseAdminData();
+      } else {
+        setInlineMessage("webhookFormMsg", data.error || "Failed to save webhook.", "error");
+      }
+    });
+
+    // Manual Reminder Cycle Trigger
+    document.getElementById("runRemindersNowBtn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("runRemindersNowBtn");
+      btn.disabled = true;
+      btn.textContent = "Running...";
+      try {
+        const res = await adminFetch("/reminders/run", { method: "POST" });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const s = data.stats;
+          setInlineMessage(
+            "reminderRunMsg",
+            s.mailerConfigured
+              ? `Scanned ${s.checked} bookings — sent ${s.sent_24h} (24h), ${s.sent_1h} (1h), ${s.sent_post} (post-event).`
+              : "Scheduler ran, but SMTP is not configured in server/.env yet.",
+            s.mailerConfigured ? "success" : "error",
+            7000
+          );
+          refreshEnterpriseAdminData();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Cycle Now";
+      }
+    });
+  }
+
+  // Global action hooks
+  window.deleteTicketTier = async (id) => {
+    if ((await adminFetch(`/tiers/${id}`, { method: "DELETE" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.deleteCustomQuestion = async (id) => {
+    if ((await adminFetch(`/questions/${id}`, { method: "DELETE" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.toggleAdminPoll = async (id) => {
+    if ((await adminFetch(`/polls/${id}/toggle`, { method: "PATCH" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.deleteAdminPoll = async (id) => {
+    if ((await adminFetch(`/polls/${id}`, { method: "DELETE" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.toggleAdminQaAnswer = async (id) => {
+    if ((await adminFetch(`/qa/${id}/answer`, { method: "PATCH" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.deleteAdminQa = async (id) => {
+    if ((await adminFetch(`/qa/${id}`, { method: "DELETE" })).ok) loadProgramEnterpriseExtras(document.getElementById("programEventSelect")?.value);
+  };
+  window.toggleStaffUser = async (id) => {
+    if ((await adminFetch(`/staff/${id}/toggle`, { method: "PATCH" })).ok) refreshEnterpriseAdminData();
+  };
+  window.deleteStaffUser = async (id) => {
+    if ((await adminFetch(`/staff/${id}`, { method: "DELETE" })).ok) refreshEnterpriseAdminData();
+  };
+  window.deleteClubWorkspace = async (id) => {
+    if ((await adminFetch(`/clubs/${id}`, { method: "DELETE" })).ok) refreshEnterpriseAdminData();
+  };
+  window.deleteAdminWebhook = async (id) => {
+    if ((await adminFetch(`/webhooks/${id}`, { method: "DELETE" })).ok) refreshEnterpriseAdminData();
+  };
+  window.testAdminWebhook = async (id) => {
+    const res = await adminFetch(`/webhooks/${id}/test`, { method: "POST" });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      setInlineMessage("webhookFormMsg", "Test notification delivered successfully!", "success", 5000);
+      showToast("Webhook delivered", "Check your Discord/Slack channel.", "success");
+    } else {
+      setInlineMessage("webhookFormMsg", data.error || "Webhook delivery failed.", "error");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const page = document.body.dataset.page;
+    if (page === "portal") initPortalClubs();
+    if (page === "event-detail") initEventDetailEnterprise();
+    if (page === "booking") initBookingEnterprise();
+    if (page === "admin") initAdminEnterpriseBindings();
+  });
+})();

@@ -2,56 +2,266 @@
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <title>Event Portal</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <!-- MAIN CSS -->
-    <link rel="stylesheet" href="css/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="EventNexus is event operations SaaS for campus and community organizers. Powered by Ascent Circle. Manage registrations, waitlists, offline payments, announcements, and QR check-in.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <title>EventNexus — Event Operations for Campuses & Communities</title>
+  <link rel="stylesheet" href="css/styles.css">
 </head>
 
-<body>
+<body data-page="portal">
 
-<!-- ================= NAVBAR ================= -->
-<div class="navbar">
-    🎉 Event Management Portal DBMS PROJECT BY HARSHVARDHAN(UID-24BCY70246)
-</div>
+  <!-- ================= TOP NAVIGATION ================= -->
+  <header class="top-nav">
+    <div class="container top-nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-lockup"><img src="eventnexus-logo.png" alt="EventNexus. Discover. Register. Experience."></span>
+      </a>
 
-<!-- ================= HEADER ================= -->
-<div class="header">
-    <h1>Explore Events</h1>
-    <p>Register for exciting tech events happening around you 🚀</p>
-</div>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html" class="nav-link active">Discover</a>
+        <a href="#events-directory" class="nav-link">Events</a>
+        <a href="admin.html" class="nav-link">Organizer Console</a>
+      </nav>
 
-<!-- ================= ADMIN BUTTON ================= -->
-<div class="admin-panel">
-    <button onclick="goToAdmin()">⚙️ Admin Panel</button>
-</div>
-
-<!-- ================= EVENTS ================= -->
-<div class="container">
-    <div id="events-container" class="events-grid">
-        <!-- Events will load here -->
+      <div class="nav-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="openPassLookupBtn" aria-label="Find My Pass" title="Find My Pass">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+            <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+          </svg>
+          Find My Pass
+        </button>
+        <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme"></button>
+        <a href="admin.html" class="btn btn-dark btn-sm" aria-label="Organizer Console" title="Organizer Console">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+            <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+            <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+          </svg>
+          Console
+        </a>
+      </div>
     </div>
-</div>
+  </header>
 
-<!-- ================= SCRIPT ================= -->
-<script src="js/script.js"></script>
+  <!-- ================= HERO SECTION ================= -->
+  <section class="hero hero-saas">
+    <div class="container hero-layout">
+      <div class="hero-content">
+        <div class="hero-eyebrow">
+          <span class="pulse-dot"></span>
+          <span>EVENT OPERATIONS, CONNECTED</span>
+        </div>
+        <h1>Make every event feel <span>effortless.</span></h1>
+        <p class="hero-subtitle">
+          One calm, capable workspace for discovering events, filling seats, welcoming attendees, and seeing what worked.
+        </p>
+        <div class="hero-actions">
+          <a href="#events-directory" class="btn btn-primary btn-lg">
+            Explore events
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+          </a>
+          <a href="admin.html" class="btn btn-secondary btn-lg">Open organizer console</a>
+        </div>
+        <div class="hero-powered">
+          <span class="hero-powered-mark" aria-hidden="true">A</span>
+          <span>Built for the moments that bring people together</span>
+          <span class="hero-powered-divider" aria-hidden="true"></span>
+          <span>Powered by <strong>Ascent Circle</strong></span>
+        </div>
+      </div>
 
-<script>
-    // Redirect to admin panel
-    function goToAdmin() {
-        window.location.href = "admin.html";
-    }
+      <div class="hero-visual-wrap" role="img" aria-label="Illustrative EventNexus organizer dashboard preview">
+        <div class="hero-orbit hero-orbit-one" aria-hidden="true"></div>
+        <div class="hero-orbit hero-orbit-two" aria-hidden="true"></div>
+        <div class="hero-dashboard" aria-hidden="true">
+          <div class="hero-dashboard-top">
+            <div class="hero-dashboard-brand"><span class="mini-brand-mark">E</span><span>EventNexus</span></div>
+            <span class="hero-live-pill"><i></i> PRODUCT PREVIEW</span>
+            <span class="hero-avatar">AC</span>
+          </div>
+          <div class="hero-dashboard-body">
+            <div class="hero-dashboard-sidebar">
+              <span class="hero-side-item active"><b></b> Overview</span>
+              <span class="hero-side-item"><b></b> Events</span>
+              <span class="hero-side-item"><b></b> Attendees</span>
+              <span class="hero-side-item"><b></b> Check-in</span>
+              <span class="hero-side-item"><b></b> Reports</span>
+            </div>
+            <div class="hero-dashboard-main">
+              <div class="hero-dashboard-heading"><div><small>MONDAY, 09:41 AM</small><strong>Your events at a glance</strong></div><span class="hero-demo-button">This month⌄</span></div>
+              <div class="hero-kpi-row">
+                <div class="hero-kpi"><span>Registrations</span><strong>1,284 <em>↗ 18.6%</em></strong><div class="hero-sparkline"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                <div class="hero-kpi"><span>Events live</span><strong>08 <em class="hero-kpi-neutral">this week</em></strong><div class="hero-mini-dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+              </div>
+              <div class="hero-chart-card">
+                <div class="hero-chart-title"><span>Registration activity</span><span>Last 7 days⌄</span></div>
+                <div class="hero-chart"><div class="hero-chart-grid"></div><svg viewBox="0 0 420 90" preserveAspectRatio="none"><defs><linearGradient id="heroArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8178ff" stop-opacity=".32"></stop><stop offset="1" stop-color="#8178ff" stop-opacity="0"></stop></linearGradient></defs><path class="hero-chart-area" d="M0 71 C28 70 32 48 58 54 S91 70 118 47 S160 51 180 38 S221 53 244 31 S284 44 304 22 S348 42 370 17 S400 21 420 8 V90 H0Z"></path><path class="hero-chart-line" d="M0 71 C28 70 32 48 58 54 S91 70 118 47 S160 51 180 38 S221 53 244 31 S284 44 304 22 S348 42 370 17 S400 21 420 8"></path></svg><span class="hero-chart-point"></span></div>
+                <div class="hero-chart-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              </div>
+              <div class="hero-next-event"><span class="hero-event-date"><b>24</b><small>OCT</small></span><span class="hero-event-info"><strong>Design Systems Summit</strong><small>Workshop · Main Auditorium</small></span><span class="hero-event-attending"><i></i> 86% full</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-float-card hero-float-checkin"><span class="hero-float-icon">✓</span><span><strong>Check-in complete</strong><small>QR pass verified</small></span><b>+1</b></div>
+        <div class="hero-float-card hero-float-ticket"><span class="hero-ticket-icon">✦</span><span><strong>Seats are filling</strong><small>Registration is live</small></span><span class="hero-ticket-arrow">↗</span></div>
+        <div class="hero-visual-caption"><span class="hero-caption-dot"></span> Everything in sync, from first signup to final check-in</div>
+      </div>
 
-    // Ensure events load (backup trigger)
-    window.onload = function () {
-        if (typeof loadEvents === "function") {
-            loadEvents();
-        }
-    };
-</script>
+      <div class="hero-metrics" aria-label="Live EventNexus platform metrics">
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalEvents">—</div><div class="hero-metric-label">Active events</div></div>
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricUpcoming">—</div><div class="hero-metric-label">Coming up</div></div>
+        <div class="hero-metric-card"><div class="hero-metric-value tabular" id="metricTotalRegs">—</div><div class="hero-metric-label">Attendees joined</div></div>
+      </div>
+    </div>
+  </section>
 
+  <section class="platform-strip" aria-label="EventNexus capabilities">
+    <div class="container platform-strip-inner">
+      <div class="platform-strip-intro"><span>ONE PLATFORM</span><strong>From first invite to final encore.</strong></div>
+      <div class="platform-capability"><span class="platform-capability-icon">✦</span><span><strong>Discover</strong><small>Find the right events</small></span></div>
+      <div class="platform-capability"><span class="platform-capability-icon">↗</span><span><strong>Register</strong><small>Simple, secure booking</small></span></div>
+      <div class="platform-capability"><span class="platform-capability-icon">⌁</span><span><strong>Welcome</strong><small>Fast QR check-in</small></span></div>
+      <div class="platform-capability"><span class="platform-capability-icon">◒</span><span><strong>Understand</strong><small>Reports that help</small></span></div>
+    </div>
+  </section>
+
+  <!-- ================= DISCOVERY DIRECTORY ================= -->
+  <main class="portal-section" id="events-directory">
+    <div class="container">
+      <div class="directory-heading">
+        <div><span class="section-kicker">YOUR NEXT GREAT EXPERIENCE</span><h2>Find your people. Find your event.</h2><p>Explore what’s happening across your campus and community.</p></div>
+        <a class="directory-console-link" href="admin.html">Planning an event? <strong>Open the organizer console <span aria-hidden="true">↗</span></strong></a>
+      </div>
+      <div class="club-strip" id="clubStrip" style="display:none;"></div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input type="text" id="portalSearch" class="search-input" placeholder="Search events, venues, or topics...">
+          </div>
+
+          <div class="filter-pills" role="tablist" aria-label="Filter events">
+            <button type="button" class="filter-pill active" data-filter="all">All</button>
+            <button type="button" class="filter-pill" data-filter="upcoming">Upcoming</button>
+            <button type="button" class="filter-pill" data-filter="limited">Limited Seats</button>
+            <button type="button" class="filter-pill" data-filter="unlimited">Open Access</button>
+            <button type="button" class="filter-pill" data-filter="saved">Saved</button>
+          </div>
+
+          <select id="portalCategory" class="select-control" aria-label="Filter by category">
+            <option value="all">All Categories</option>
+            <option value="Conference">Conference</option>
+            <option value="Workshop">Workshop</option>
+            <option value="Hackathon">Hackathon</option>
+            <option value="Seminar">Seminar</option>
+            <option value="Networking">Networking</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+
+        <div class="toolbar-right">
+          <span class="result-count" id="portalResultCount">Loading events...</span>
+
+          <div class="view-toggle" role="group" aria-label="Display mode">
+            <button type="button" class="view-toggle-btn active" id="viewGridBtn">Grid</button>
+            <button type="button" class="view-toggle-btn" id="viewCalendarBtn">Calendar</button>
+          </div>
+
+          <select id="portalSort" class="select-control" aria-label="Sort events">
+            <option value="soonest">Sort: Soonest first</option>
+            <option value="latest">Sort: Latest first</option>
+            <option value="name">Sort: A to Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="events-container" class="events-grid">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- INTERACTIVE MONTHLY CALENDAR VIEW -->
+      <div id="portalCalendarWrap" class="calendar-shell" style="display:none;">
+        <div class="calendar-header">
+          <button type="button" class="btn btn-secondary btn-sm" id="calPrevBtn">&larr; Prev</button>
+          <div class="calendar-month-title" id="calMonthTitle">—</div>
+          <button type="button" class="btn btn-secondary btn-sm" id="calNextBtn">Next &rarr;</button>
+        </div>
+        <div class="calendar-weekdays">
+          <div class="calendar-weekday">Sun</div>
+          <div class="calendar-weekday">Mon</div>
+          <div class="calendar-weekday">Tue</div>
+          <div class="calendar-weekday">Wed</div>
+          <div class="calendar-weekday">Thu</div>
+          <div class="calendar-weekday">Fri</div>
+          <div class="calendar-weekday">Sat</div>
+        </div>
+        <div class="calendar-grid" id="portalCalendarGrid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= FIND MY PASS MODAL (WITH SELF-SERVICE CANCEL) ================= -->
+  <div class="modal-backdrop" id="passLookupModal" role="dialog" aria-modal="true" aria-labelledby="passLookupTitle">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="passLookupTitle">Find & Manage My Passes</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="passLookupModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p style="font-size:13.5px; color:var(--text-secondary); margin-bottom:14px;">
+          Enter the private pass code from your confirmation email or QR pass. A matching email is required before cancellation.
+        </p>
+
+        <form id="passLookupForm" style="display:flex; gap:10px; flex-wrap:wrap;">
+          <input type="text" id="passLookupInput" class="input-control mono" style="flex:1; min-width:220px;" placeholder="EVR-1A2B3C4D5E6F77889900" autocomplete="off" required>
+          <button type="submit" class="btn btn-primary" id="passLookupSubmitBtn">Find Passes</button>
+        </form>
+
+        <div id="passLookupMsg" class="form-alert" role="status" aria-live="polite"></div>
+
+        <div id="passLookupResults"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="brand brand-footer-lockup">
+          <span class="brand-lockup"><img src="eventnexus-logo.png" alt="EventNexus. Discover. Register. Experience."></span>
+        </span>
+        <span>Event operations for campuses &amp; communities &bull; Powered by <strong>Ascent Circle</strong></span>
+      </div>
+
+      <div class="footer-links">
+        <span id="apiStatusBadge" class="badge badge-neutral">
+          <span class="badge-dot"></span> Connecting...
+        </span>
+        <a href="admin.html">Organizer Console</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/qr.js"></script>
+  <script src="js/script.js"></script>
+  <script src="js/enterprise.js"></script>
+  <script src="js/transitions3d.js"></script>
 </body>
 
 </html>

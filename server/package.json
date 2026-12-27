@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Backend for Event Management System",
   "main": "app.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js"
@@ -14,12 +17,16 @@
   "author": "Harsh",
   "license": "ISC",
   "dependencies": {
-    "body-parser": "^2.2.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.1",
     "express": "^4.22.1",
     "mysql2": "^3.20.0",
+    "nodemailer": "^11.4.0",
     "pdfkit": "^0.18.0"
+  },
+  "overrides": {
+    "qs": "^6.17.2",
+    "minimatch": "^11.0.27"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

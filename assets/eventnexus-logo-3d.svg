@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="100%" role="img" aria-label="EventNexus 3D logo. Discover. Register. Experience.">
+  <defs>
+    <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#070b1d"/>
+      <stop offset=".52" stop-color="#11133a"/>
+      <stop offset="1" stop-color="#071729"/>
+    </linearGradient>
+    <radialGradient id="logoGlowA" cx=".2" cy=".45" r=".55">
+      <stop stop-color="#6366f1" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="logoGlowB" cx=".92" cy=".25" r=".48">
+      <stop stop-color="#06b6d4" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="logoText" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#fff"/>
+      <stop offset=".48" stop-color="#c7d2fe"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+      <animate attributeName="x2" values="0;1;0" dur="8s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a5b4fc"/>
+      <stop offset=".38" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#312e81"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".02"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="12" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="200%">
+      <feDropShadow dx="0" dy="18" stdDeviation="12" flood-color="#020617" flood-opacity=".8"/>
+    </filter>
+    <clipPath id="clip"><rect width="1200" height="280" rx="24"/></clipPath>
+    <path id="ticket" d="M17 9h29a6 6 0 0 1 6 6v4a6 6 0 0 0 0 12v4a6 6 0 0 1-6 6H17a6 6 0 0 1-6-6v-4a6 6 0 0 0 0-12v-4a6 6 0 0 1 6-6Z"/>
+    <style>@media (prefers-reduced-motion: reduce) { animate, animateTransform, animateMotion { display: none; } }</style>
+  </defs>
+
+  <g clip-path="url(#clip)">
+    <rect width="1200" height="280" fill="url(#logoBg)"/>
+    <rect width="1200" height="280" fill="url(#logoGlowA)"/>
+    <rect width="1200" height="280" fill="url(#logoGlowB)"/>
+
+    <g fill="#c7d2fe" opacity=".55">
+      <circle cx="58" cy="57" r="2"><animate attributeName="opacity" values=".2;.9;.2" dur="3.2s" repeatCount="indefinite"/></circle>
+      <circle cx="281" cy="214" r="2.4"><animate attributeName="cy" values="214;205;214" dur="4s" repeatCount="indefinite"/></circle>
+      <circle cx="1090" cy="61" r="2"><animate attributeName="opacity" values=".8;.2;.8" dur="3.8s" repeatCount="indefinite"/></circle>
+      <circle cx="1143" cy="218" r="2.5" fill="#67e8f9"><animate attributeName="cy" values="218;208;218" dur="5s" repeatCount="indefinite"/></circle>
+    </g>
+
+    <!-- Orbiting event pass emblem, with a three-layer extruded ticket face. -->
+    <ellipse cx="154" cy="139" rx="111" ry="65" fill="none" stroke="#818cf8" stroke-opacity=".22" stroke-width="1.2" transform="rotate(-18 154 139)"/>
+    <ellipse cx="154" cy="139" rx="102" ry="58" fill="none" stroke="#67e8f9" stroke-opacity=".5" stroke-width="1.4" stroke-dasharray="4 9" transform="rotate(22 154 139)">
+      <animateTransform attributeName="transform" type="rotate" from="22 154 139" to="382 154 139" dur="26s" repeatCount="indefinite"/>
+    </ellipse>
+    <circle cx="53" cy="91" r="4" fill="#67e8f9" filter="url(#glow)">
+      <animate attributeName="opacity" values=".4;1;.4" dur="2.5s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="249" cy="179" r="3.5" fill="#c4b5fd" filter="url(#glow)">
+      <animate attributeName="r" values="2.5;4;2.5" dur="3.4s" repeatCount="indefinite"/>
+    </circle>
+    <ellipse cx="155" cy="222" rx="75" ry="11" fill="#020617" opacity=".7" filter="url(#shadow)"/>
+    <g transform="translate(91 54) scale(2.05)" filter="url(#shadow)">
+      <g class="motion">
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -3;0 0" dur="4.8s" repeatCount="indefinite"/>
+      <use href="#ticket" transform="translate(3 5)" fill="url(#side)" stroke="#22d3ee" stroke-opacity=".65" stroke-width=".65"/>
+      <use href="#ticket" transform="translate(1.5 2.5)" fill="#4338ca" stroke="#c4b5fd" stroke-opacity=".8" stroke-width=".65"/>
+      <use href="#ticket" fill="url(#face)" stroke="#e0e7ff" stroke-width=".9"/>
+      <path d="M17 10h27a5 5 0 0 1 5 5v3c-3.7 2-4 8.7-.2 11.6v4A5.4 5.4 0 0 1 44 39H18a5.4 5.4 0 0 1-5.3-5.3v-4c3.8-2.9 3.5-9.6-.2-11.6v-3a5 5 0 0 1 5-5Z" fill="url(#glass)"/>
+      <path d="M22 14v5m0 4v5m0 4v5" stroke="#e0e7ff" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.4 2.1"/>
+      <path d="M29 17h12M29 25h10M29 33h12M29 17v16" stroke="#fff" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="m44.5 13.5.9 2.3 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.3Z" fill="#ecfeff" stroke="#fff" stroke-width=".55" stroke-linejoin="round">
+        <animateTransform attributeName="transform" type="rotate" values="0 44.5 16.8;12 44.5 16.8;0 44.5 16.8" dur="3.6s" repeatCount="indefinite"/>
+      </path>
+      </g>
+    </g>
+
+    <path d="M315 43v194" stroke="#818cf8" stroke-opacity=".35"/>
+    <text x="360" y="130" fill="url(#logoText)" font-family="Plus Jakarta Sans, Inter, Segoe UI, sans-serif" font-size="72" font-weight="800" letter-spacing="-3">EVENTNEXUS</text>
+    <text x="365" y="172" fill="#c7d2fe" font-family="Inter, Segoe UI, sans-serif" font-size="20" font-weight="600" letter-spacing=".02em">Discover. Register. Experience.</text>
+    <text x="365" y="205" fill="#94a3b8" font-family="Inter, Segoe UI, sans-serif" font-size="16">Event operations SaaS • Powered by Ascent Circle</text>
+
+    <!-- Floating operational dashboard tiles in a shallow isometric stack. -->
+    <g transform="translate(926 55) rotate(5 102 82)" filter="url(#shadow)">
+      <g class="motion">
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -3;0 0" dur="5.2s" begin=".7s" repeatCount="indefinite"/>
+      <rect x="22" y="17" width="178" height="132" rx="16" fill="#312e81" opacity=".9"/>
+      <rect x="13" y="9" width="178" height="132" rx="16" fill="#111827" stroke="#6366f1" stroke-opacity=".75"/>
+      <rect x="24" y="21" width="156" height="23" rx="7" fill="#1e1b4b"/>
+      <circle cx="37" cy="32" r="3" fill="#34d399"><animate attributeName="r" values="2.5;4;2.5" dur="2.1s" repeatCount="indefinite"/></circle>
+      <text x="47" y="36" fill="#c7d2fe" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">EVENT LIVE</text>
+      <rect x="25" y="56" width="82" height="8" rx="4" fill="#818cf8" opacity=".9"/>
+      <rect x="25" y="72" width="120" height="5" rx="2.5" fill="#334155"/>
+      <rect x="25" y="84" width="95" height="5" rx="2.5" fill="#334155"/>
+      <rect x="25" y="102" width="134" height="20" rx="7" fill="#064e3b" stroke="#34d399" stroke-opacity=".4"/>
+      <text x="38" y="116" fill="#a7f3d0" font-family="JetBrains Mono, monospace" font-size="9">SEATS SECURED</text>
+      <path d="M151 74l8 8 14-18" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+
+    <rect x=".8" y=".8" width="1198.4" height="278.4" rx="23.2" fill="none" stroke="#818cf8" stroke-opacity=".32" stroke-width="1.6"/>
+  </g>
+</svg>

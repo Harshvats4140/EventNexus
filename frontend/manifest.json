@@ -1,0 +1,17 @@
+{
+  "name": "EventNexus — Powered by Ascent Circle",
+  "short_name": "EventNexus",
+  "description": "Event operations, QR check-in, ticketing, and community hub powered by Ascent Circle.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

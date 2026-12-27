@@ -2,153 +2,1444 @@
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <title>Admin Panel</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <!-- YOUR MAIN CSS -->
-    <link rel="stylesheet" href="css/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="EventNexus Organizer Console — manage events, live camera QR check-in, promo codes, announcements, attendee CRM, revenue analytics, and executive PDF reports. Powered by Ascent Circle.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <title>Organizer Console — EventNexus</title>
+  <link rel="stylesheet" href="css/styles.css">
 </head>
 
-<body>
+<body data-page="admin">
 
-<!-- ================= NAVBAR ================= -->
-<div class="navbar">
-    ⚙️ Admin Dashboard
-</div>
+  <!-- ================= ADMIN AUTH GATE ================= -->
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo">
+          <img src="eventnexus-logo.png" alt="EventNexus. Discover. Register. Experience.">
+        </div>
+        <h1>EventNexus Console</h1>
+        <p>Sign in with your organizer credentials to verify your session with the backend.</p>
+      </div>
 
-<div class="container">
+      <form id="adminAuthForm">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label" for="adminEmailInput">Staff Email <span class="form-hint">(Leave blank for Super Admin)</span></label>
+          <input type="email" id="adminEmailInput" class="input-control" placeholder="volunteer@ascentcircle.io" autocomplete="username">
+        </div>
+        <div class="form-group" style="margin-bottom:16px;">
+          <label class="form-label" for="adminPassInput">Console Password</label>
+          <div class="password-wrap">
+            <input type="password" id="adminPassInput" class="input-control" placeholder="Enter organizer password"
+              autocomplete="current-password" required autofocus>
+            <button type="button" class="password-toggle" id="togglePassBtn" title="Show/hide password"
+              aria-label="Show or hide password">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
 
-    <!-- ================= ADD EVENT ================= -->
-    <div class="card">
-        <h2>➕ Add Event</h2>
+        <button type="submit" class="btn btn-primary btn-lg btn-full" id="adminAuthSubmitBtn">Unlock Console</button>
 
-        <form id="eventForm">
-            <input id="eventName" placeholder="Event Name" required>
-            <input id="location" placeholder="Location" required>
-            <input id="eventDate" type="date" required>
-            <textarea id="description" placeholder="Description" required></textarea>
+        <div id="authError" class="form-alert" role="alert"></div>
+      </form>
 
-            <select id="eventType" required>
-                <option value="">Select Event Type</option>
-                <option value="limited">Limited</option>
-                <option value="unlimited">Unlimited</option>
+      <div
+        style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; font-size:12.5px; color:var(--text-muted);">
+        <a href="index.html" style="color:var(--text-secondary); font-weight:500;">&larr; Return to Portal</a>
+        <span class="mono">Powered by Ascent Circle</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MOBILE SIDEBAR BACKDROP ================= -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <!-- ================= ADMIN SAAS SHELL ================= -->
+  <div class="admin-shell">
+
+    <!-- LEFT SIDEBAR -->
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="sidebar-brand">
+        <a href="index.html" class="brand">
+          <span class="brand-lockup"><img src="eventnexus-logo.png" alt="EventNexus. Discover. Register. Experience."></span>
+        </a>
+        <span class="brand-tag" id="staffRoleBadge">Event Ops</span>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Admin sections">
+        <div class="sidebar-section-label">Operations</div>
+
+        <button type="button" class="sidebar-item active organizer-only" data-admin-view="overview">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+              <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+              <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+              <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+            </svg>
+            Overview
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="events">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+              <line x1="16" x2="16" y1="2" y2="6"></line>
+              <line x1="8" x2="8" y1="2" y2="6"></line>
+              <line x1="3" x2="21" y1="10" y2="10"></line>
+            </svg>
+            Events
+          </span>
+          <span class="sidebar-count" id="sidebarEventCount">0</span>
+        </button>
+
+        <button type="button" class="sidebar-item" data-admin-view="attendees">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            Attendees & Check-In
+          </span>
+          <span class="sidebar-count" id="sidebarAttendeeCount">0</span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="program">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            Program &amp; Speakers
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="promos">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path
+                d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z">
+              </path>
+              <path d="M9 15 15 9"></path>
+            </svg>
+            Promo Codes
+          </span>
+          <span class="sidebar-count" id="sidebarPromoCount">0</span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="announcements">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="m3 11 18-5v12L3 14v-3z"></path>
+              <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path>
+            </svg>
+            Announcements
+          </span>
+        </button>
+
+        <div class="sidebar-section-label">Governance</div>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="reports">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" x2="8" y1="13" y2="13"></line>
+              <line x1="16" x2="8" y1="17" y2="17"></line>
+            </svg>
+            Reports & Exports
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="audit">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            Activity Log
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-item organizer-only" data-admin-view="enterprise">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            Enterprise &amp; RBAC
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="sidebar-item">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" x2="21" y1="14" y2="3"></line>
+            </svg>
+            Public Portal
+          </span>
+        </a>
+
+        <button type="button" class="sidebar-item" data-theme-toggle>
+          <span class="sidebar-item-left">
+            <span data-theme-icon style="display:inline-flex; width:17px; height:17px;"></span>
+            <span data-theme-label>Dark Mode</span>
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-item" id="adminSignOutBtn" style="color:var(--danger);">
+          <span class="sidebar-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" x2="9" y1="12" y2="12"></line>
+            </svg>
+            Sign Out
+          </span>
+        </button>
+        <div
+          style="padding:8px 12px 2px; font-size:11px; color:var(--text-muted); text-align:center; border-top:1px solid var(--border-subtle); margin-top:4px;">
+          Powered by <strong style="color:var(--text-secondary);">Ascent Circle</strong>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT COLUMN -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" x2="20" y1="12" y2="12"></line>
+              <line x1="4" x2="20" y1="6" y2="6"></line>
+              <line x1="4" x2="20" y1="18" y2="18"></line>
+            </svg>
+          </button>
+          <div>
+            <div class="topbar-title" id="topbarTitle">Overview</div>
+            <div class="topbar-subtitle" id="topbarSubtitle">Real-time event performance, revenue analytics, and
+              check-in velocity</div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="cmd-trigger" id="openCmdPaletteBtn" title="Open command palette">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <span>Quick actions...</span>
+            <span class="kbd">Ctrl K</span>
+          </button>
+
+          <button type="button" class="btn btn-secondary btn-sm" onclick="downloadReport()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" x2="12" y1="15" y2="3"></line>
+            </svg>
+            PDF Report
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" data-open-create-event>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <line x1="12" x2="12" y1="5" y2="19"></line>
+              <line x1="5" x2="19" y1="12" y2="12"></line>
+            </svg>
+            New Event
+          </button>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        <div id="adminGlobalBanner" class="form-alert" style="margin-top:0; margin-bottom:18px;" role="status"
+          aria-live="polite"></div>
+
+        <!-- ================= VIEW 1: OVERVIEW ================= -->
+        <section class="admin-view active" id="view-overview">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Total Events</span>
+                <div class="kpi-icon accent">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+                    <line x1="16" x2="16" y1="2" y2="6"></line>
+                    <line x1="8" x2="8" y1="2" y2="6"></line>
+                    <line x1="3" x2="21" y1="10" y2="10"></line>
+                  </svg>
+                </div>
+              </div>
+              <div class="kpi-value tabular" id="kpiTotalEvents">0</div>
+              <div class="kpi-sub" id="kpiEventsSub">Loading...</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Confirmed Attendees</span>
+                <div class="kpi-icon success">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                  </svg>
+                </div>
+              </div>
+              <div class="kpi-value tabular" id="kpiTotalRegs">0</div>
+              <div class="kpi-sub" id="kpiRegsSub">Loading...</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Revenue Collected</span>
+                <div class="kpi-icon warning">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                  </svg>
+                </div>
+              </div>
+              <div class="kpi-value tabular" id="kpiRevenueCollected">INR 0</div>
+              <div class="kpi-sub" id="kpiRevenueSub">INR 0 pending collection</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Live Check-In Rate</span>
+                <div class="kpi-icon info">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <path d="m9 11 3 3L22 4"></path>
+                  </svg>
+                </div>
+              </div>
+              <div class="kpi-value tabular" id="kpiCheckInRate">0%</div>
+              <div class="kpi-sub" id="kpiCheckInSub">0 of 0 confirmed checked in</div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">14-Day Registration Trend</h2>
+                  <div class="panel-subtitle">Daily sign-up velocity across all active events</div>
+                </div>
+                <span class="badge badge-accent" id="kpiFillRate">0% avg fill</span>
+              </div>
+              <div class="panel-body" id="overviewTrendChart">
+                <p style="font-size:13.5px; color:var(--text-muted);">Loading registration trend...</p>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Audience & Rating Mix</h2>
+                  <div class="panel-subtitle">Participant split and average attendee satisfaction</div>
+                </div>
+              </div>
+              <div class="panel-body" id="overviewAudienceMix">
+                <p style="font-size:13.5px; color:var(--text-muted);">Loading breakdown...</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Event Capacity & Velocity</h2>
+                  <div class="panel-subtitle">Top events ranked by live registration volume</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="switchAdminView('events')">View All</button>
+              </div>
+              <div class="panel-body" id="overviewCapacityChart">
+                <p style="font-size:13.5px; color:var(--text-muted);">Loading analytics...</p>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Recent Registrations</h2>
+                  <div class="panel-subtitle">Latest verified sign-ups & check-in status</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm"
+                  onclick="switchAdminView('attendees')">Directory</button>
+              </div>
+              <div class="panel-body" id="overviewRecentActivity">
+                <p style="font-size:13.5px; color:var(--text-muted);">Loading activity...</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 2: EVENTS MANAGEMENT ================= -->
+        <section class="admin-view" id="view-events">
+          <div class="panel-card">
+            <div class="table-toolbar">
+              <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; flex:1;">
+                <div class="search-box" style="max-width:300px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input type="text" id="adminEventSearch" class="search-input"
+                    placeholder="Search events, categories, venues...">
+                </div>
+
+                <div class="filter-pills">
+                  <button type="button" class="filter-pill active" data-ev-filter="all">All</button>
+                  <button type="button" class="filter-pill" data-ev-filter="limited">Limited</button>
+                  <button type="button" class="filter-pill" data-ev-filter="unlimited">Unlimited</button>
+                </div>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-sm" data-open-create-event>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <line x1="12" x2="12" y1="5" y2="19"></line>
+                  <line x1="5" x2="19" y1="12" y2="12"></line>
+                </svg>
+                Create Event
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Schedule</th>
+                    <th>Location & Fee</th>
+                    <th>Access & Category</th>
+                    <th>Capacity & Check-In</th>
+                    <th style="width:160px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminEventsBody">
+                  <tr>
+                    <td colspan="6" style="text-align:center; padding:36px; color:var(--text-muted);">Loading events...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar" id="eventsPagination"></div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 3: ATTENDEES CRM & LIVE CHECK-IN ================= -->
+        <section class="admin-view" id="view-attendees">
+          <!-- Express Pass Code + Live Camera QR Check-In Strip -->
+          <div class="checkin-bar">
+            <div>
+              <div style="font-size:14px; font-weight:700; color:var(--text-primary);">Express QR & Pass-Code Check-In
+                Desk</div>
+              <div style="font-size:12.5px; color:var(--text-muted);">Use your device camera to scan attendee QR passes
+                or type the 20-character private pass code.</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <form id="quickCheckInForm" class="checkin-form">
+                <input type="text" id="quickCheckInInput" class="input-control mono"
+                  placeholder="EVR-A1B2C3D4E5F60718293A" required>
+                <button type="submit" class="btn btn-dark" id="quickCheckInBtn">Check In</button>
+              </form>
+              <button type="button" class="btn btn-primary" id="openQrScannerBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                  <rect width="7" height="7" x="8.5" y="8.5" rx="1"></rect>
+                </svg>
+                Scan QR
+              </button>
+            </div>
+            <div id="checkInStatusMsg" class="form-alert" style="width:100%; margin-top:4px;" role="status"
+              aria-live="polite"></div>
+            <div id="offlineSyncBar" style="width:100%; display:none; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle); font-size:12.5px;">
+              <span id="offlineSyncLabel" class="badge badge-warning">Offline Queue: 0 scans</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="syncOfflineBtn">Sync Queued Scans Now</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="table-toolbar">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;">
+                <div class="search-box" style="max-width:250px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input type="text" id="attendeeSearch" class="search-input"
+                    placeholder="Search name, email, pass code, UID...">
+                </div>
+
+                <select id="attendeeEventFilter" class="select-control" aria-label="Filter by event">
+                  <option value="all">All Events</option>
+                </select>
+
+                <select id="attendeeRoleFilter" class="select-control" aria-label="Filter by role">
+                  <option value="all">All Roles</option>
+                  <option value="student">Students</option>
+                  <option value="professional">Professionals</option>
+                </select>
+
+                <select id="attendeeStatusFilter" class="select-control" aria-label="Filter by status">
+                  <option value="all">All Statuses</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="checked_in">Checked In</option>
+                  <option value="waitlisted">Waitlisted</option>
+                </select>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span class="result-count" id="attendeeFilterCount">0 attendees</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="openImportCsvBtn">
+                  Import CSV
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="exportFilteredAttendeesCsv()">
+                  Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Attendee</th>
+                    <th>Pass & UID</th>
+                    <th>Organization</th>
+                    <th>Event</th>
+                    <th>Check-In / Status</th>
+                    <th>Offline Payment</th>
+                    <th style="width:70px;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminAttendeesBody">
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">Loading
+                      attendees...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar" id="attendeesPagination"></div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 3B: PROGRAM (AGENDA & SPEAKERS) ================= -->
+        <section class="admin-view" id="view-program">
+          <div class="panel-card" style="margin-bottom:20px;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Select Event Program</h2>
+                <div class="panel-subtitle">Manage schedule sessions and featured speakers shown on the public event page</div>
+              </div>
+              <select id="programEventSelect" class="select-control" style="min-width:260px;" aria-label="Select event for program">
+                <option value="">Choose an event...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <!-- AGENDA BUILDER -->
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Event Agenda / Sessions</h2>
+                  <div class="panel-subtitle">Add timed talks, workshops, and tracks</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="sessionForm" style="margin-bottom:18px;">
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label class="form-label" for="sessionStart">Start Time <span class="req">*</span></label>
+                      <input type="time" id="sessionStart" class="input-control" value="10:00" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="sessionEnd">End Time</label>
+                      <input type="time" id="sessionEnd" class="input-control" value="11:00">
+                    </div>
+                    <div class="form-group full">
+                      <label class="form-label" for="sessionTitle">Session Title <span class="req">*</span></label>
+                      <input type="text" id="sessionTitle" class="input-control" placeholder="e.g. Opening Keynote: Building Scalable SaaS" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="sessionSpeaker">Speaker</label>
+                      <input type="text" id="sessionSpeaker" class="input-control" placeholder="e.g. Dr. Ananya Verma">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="sessionTrack">Track / Stage</label>
+                      <input type="text" id="sessionTrack" class="input-control" value="Main Stage" placeholder="Main Stage">
+                    </div>
+                  </div>
+                  <div style="margin-top:12px;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="sessionSubmitBtn">Add Session</button>
+                  </div>
+                  <div id="sessionFormMsg" class="form-alert" role="status" aria-live="polite"></div>
+                </form>
+
+                <div id="adminSessionsList" class="agenda-list">
+                  <p style="font-size:13px; color:var(--text-muted);">Select an event above to manage its schedule.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- SPEAKERS BUILDER -->
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Featured Speakers</h2>
+                  <div class="panel-subtitle">Showcase speakers, judges, and mentors</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="speakerForm" style="margin-bottom:18px;">
+                  <div class="form-grid">
+                    <div class="form-group full">
+                      <label class="form-label" for="speakerName">Speaker Name <span class="req">*</span></label>
+                      <input type="text" id="speakerName" class="input-control" placeholder="e.g. Rohan Kapoor" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="speakerRole">Title / Role</label>
+                      <input type="text" id="speakerRole" class="input-control" placeholder="Staff Security Engineer">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="speakerOrg">Organization</label>
+                      <input type="text" id="speakerOrg" class="input-control" placeholder="Ascent Circle">
+                    </div>
+                    <div class="form-group full">
+                      <label class="form-label" for="speakerBio">Short Bio</label>
+                      <textarea id="speakerBio" class="textarea-control" style="min-height:66px;" placeholder="1–2 sentence speaker bio..."></textarea>
+                    </div>
+                  </div>
+                  <div style="margin-top:12px;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="speakerSubmitBtn">Add Speaker</button>
+                  </div>
+                  <div id="speakerFormMsg" class="form-alert" role="status" aria-live="polite"></div>
+                </form>
+
+                <div id="adminSpeakersList" style="display:flex; flex-direction:column; gap:10px;">
+                  <p style="font-size:13px; color:var(--text-muted);">Select an event above to manage its speakers.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TIERS & CUSTOM REGISTRATION FORM BUILDER -->
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Multi-Tier Tickets</h2>
+                  <div class="panel-subtitle">Add Early Bird, General, VIP, or Workshop Add-On passes</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="tierForm" style="margin-bottom:14px;">
+                  <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+                    <div class="form-group"><label class="form-label" for="tierName">Tier Name</label><input type="text" id="tierName" class="input-control" placeholder="VIP Pass" required></div>
+                    <div class="form-group"><label class="form-label" for="tierPrice">Price (INR)</label><input type="number" id="tierPrice" class="input-control mono" min="0" step="0.01" value="199" required></div>
+                    <div class="form-group"><label class="form-label" for="tierSlots">Quota</label><input type="number" id="tierSlots" class="input-control mono" min="1" placeholder="Unlimited"></div>
+                  </div>
+                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Add Tier</button></div>
+                  <div id="tierFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div id="adminTiersList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Custom Registration Questions</h2>
+                  <div class="panel-subtitle">Collect T-shirt size, GitHub link, dietary info, or track choice</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="questionForm" style="margin-bottom:14px;">
+                  <div class="form-grid">
+                    <div class="form-group full"><label class="form-label" for="qLabel">Question Label</label><input type="text" id="qLabel" class="input-control" placeholder="e.g. T-Shirt Size or GitHub Profile URL" required></div>
+                    <div class="form-group">
+                      <label class="form-label" for="qType">Field Type</label>
+                      <select id="qType" class="select-control" style="width:100%;">
+                        <option value="text">Short Text</option>
+                        <option value="select">Dropdown Options</option>
+                        <option value="url">URL / Profile Link</option>
+                        <option value="checkbox">Yes / No Checkbox</option>
+                      </select>
+                    </div>
+                    <div class="form-group"><label class="form-label" for="qOptions">Options (comma-separated)</label><input type="text" id="qOptions" class="input-control" placeholder="S, M, L, XL"></div>
+                  </div>
+                  <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between;">
+                    <label style="font-size:13px; display:inline-flex; gap:6px; align-items:center;"><input type="checkbox" id="qRequired"> Required field</label>
+                    <button type="submit" class="btn btn-primary btn-sm">Add Question</button>
+                  </div>
+                  <div id="questionFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div id="adminQuestionsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LIVE POLLS, Q&A MODERATION & HACKATHON TEAMS -->
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Live Polls &amp; Q&amp;A Moderation</h2>
+                  <div class="panel-subtitle">Launch interactive polls and mark attendee Q&amp;A answered</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="pollForm" style="margin-bottom:14px;">
+                  <div class="form-grid">
+                    <div class="form-group full"><label class="form-label" for="pollQuestion">Poll Question</label><input type="text" id="pollQuestion" class="input-control" placeholder="Which track are you most excited for?" required></div>
+                    <div class="form-group full"><label class="form-label" for="pollOptions">Options (comma-separated)</label><input type="text" id="pollOptions" class="input-control" placeholder="AI/ML, Cybersecurity, Web3, Cloud" required></div>
+                  </div>
+                  <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Launch Live Poll</button></div>
+                  <div id="pollFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div id="adminPollsList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+                <div class="divider"></div>
+                <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Audience Q&amp;A Queue</div>
+                <div id="adminQaList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Hackathon Teams</h2>
+                  <div class="panel-subtitle">Registered teams and invite codes for this event</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="programBadgesPdfBtn">Print Name Badges PDF</button>
+              </div>
+              <div class="panel-body" id="adminTeamsList">
+                <p style="font-size:13px; color:var(--text-muted);">Select an event above to inspect registered teams.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 4: PROMO CODES ================= -->
+        <section class="admin-view" id="view-promos">
+          <div class="panel-card" style="margin-bottom:20px;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Create Discount Promo Code</h2>
+                <div class="panel-subtitle">Offer percentage discounts globally or scoped to a specific paid event</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="promoForm">
+                <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
+                  <div class="form-group">
+                    <label class="form-label" for="promoCode">Code <span class="req">*</span></label>
+                    <input type="text" id="promoCode" class="input-control mono" placeholder="STUDENT50"
+                      style="text-transform:uppercase;" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="promoDiscount">Discount (%) <span class="req">*</span></label>
+                    <input type="number" id="promoDiscount" class="input-control mono" min="1" max="100" value="25"
+                      required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="promoMaxUses">Max Uses</label>
+                    <input type="number" id="promoMaxUses" class="input-control mono" min="1" placeholder="Unlimited">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="promoEventId">Event Scope</label>
+                    <select id="promoEventId" class="select-control" style="width:100%;">
+                      <option value="">All Events (Global)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="promoExpires">Expires On</label>
+                    <input type="date" id="promoExpires" class="input-control">
+                  </div>
+                </div>
+                <div style="margin-top:16px;">
+                  <button type="submit" class="btn btn-primary btn-sm" id="promoSubmitBtn">Create Promo Code</button>
+                </div>
+                <div id="promoFormMsg" class="form-alert" role="status" aria-live="polite"></div>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Active & Past Promo Codes</h2>
+                <div class="panel-subtitle">Pause, resume, or inspect live code redemptions</div>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Discount</th>
+                    <th>Scope</th>
+                    <th>Redemptions</th>
+                    <th>Expiry</th>
+                    <th>Status</th>
+                    <th style="width:110px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminPromosBody">
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding:32px; color:var(--text-muted);">Loading promo
+                      codes...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 5: ANNOUNCEMENTS & BROADCAST ================= -->
+        <section class="admin-view" id="view-announcements">
+          <div class="panel-card" style="margin-bottom:20px;">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Publish Event Announcement</h2>
+                <div class="panel-subtitle">Post live updates to the event page and optionally email all confirmed
+                  attendees</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="announcementForm">
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="annEventId">Target Event <span class="req">*</span></label>
+                    <select id="annEventId" class="select-control" style="width:100%;" required>
+                      <option value="">Select an event...</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="annTitle">Headline <span class="req">*</span></label>
+                    <input type="text" id="annTitle" class="input-control"
+                      placeholder="e.g. Venue shifted to Auditorium C2" required>
+                  </div>
+                  <div class="form-group full">
+                    <label class="form-label" for="annMessage">Message <span class="req">*</span></label>
+                    <textarea id="annMessage" class="textarea-control"
+                      placeholder="Write clear instructions, agenda updates, or parking info for attendees..."
+                      required></textarea>
+                  </div>
+                </div>
+                <div
+                  style="margin-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                  <label
+                    style="display:inline-flex; align-items:center; gap:8px; font-size:13.5px; color:var(--text-secondary); cursor:pointer;">
+                    <input type="checkbox" id="annSendEmail" checked>
+                    <span>Also broadcast via email to confirmed attendees (if SMTP configured)</span>
+                  </label>
+                  <button type="submit" class="btn btn-primary btn-sm" id="annSubmitBtn">Publish Update</button>
+                </div>
+                <div id="annFormMsg" class="form-alert" role="status" aria-live="polite"></div>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Published Announcements</h2>
+                <div class="panel-subtitle">Updates currently visible on public event pages</div>
+              </div>
+            </div>
+            <div class="panel-body" id="adminAnnouncementsList">
+              <p style="font-size:13.5px; color:var(--text-muted);">Loading announcements...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 6: REPORTS & EXPORTS ================= -->
+        <section class="admin-view" id="view-reports">
+          <div class="reports-grid">
+            <div class="report-card">
+              <div class="kpi-icon accent">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+              </div>
+              <h3>Executive PDF Report</h3>
+              <p>Branded multi-section PDF with KPI summary boxes, zebra-striped tables, check-in status, and automatic
+                page numbers.</p>
+              <button type="button" class="btn btn-primary btn-sm" onclick="downloadReport()">Generate Executive
+                PDF</button>
+            </div>
+
+            <div class="report-card">
+              <div class="kpi-icon success">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                </svg>
+              </div>
+              <h3>Attendee Directory (CSV)</h3>
+              <p>Spreadsheet-ready CSV including pass codes, payment status, promo codes, check-in status, UIDs,
+                organizations, and phones.</p>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="exportFilteredAttendeesCsv()">Download
+                Attendees CSV</button>
+            </div>
+
+            <div class="report-card">
+              <div class="kpi-icon info">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+                  <line x1="16" x2="16" y1="2" y2="6"></line>
+                  <line x1="8" x2="8" y1="2" y2="6"></line>
+                  <line x1="3" x2="21" y1="10" y2="10"></line>
+                </svg>
+              </div>
+              <h3>Events Catalog (CSV)</h3>
+              <p>Complete export of event schedules, categories, entry fees, venues, capacity targets, waitlist counts,
+                and check-in totals.</p>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="exportEventsCsv()">Download Events
+                CSV</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Event-by-Event Rosters</h2>
+                <div class="panel-subtitle">Inspect attendance, export a per-event formatted PDF, or download CSV</div>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event Name</th>
+                    <th>Schedule</th>
+                    <th>Location</th>
+                    <th>Seats / Checked In</th>
+                    <th>Export / Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="eventReportsList">
+                  <tr>
+                    <td colspan="5" style="text-align:center; padding:32px; color:var(--text-muted);">Loading report
+                      summary...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 7: ENTERPRISE ACTIVITY / AUDIT LOG ================= -->
+        <section class="admin-view" id="view-audit">
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">System Audit Trail</h2>
+                <div class="panel-subtitle">Immutable log of organizer sign-ins, event mutations, check-ins, payments,
+                  and promo updates</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="refreshAdminData()">Refresh</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Details</th>
+                    <th>Actor</th>
+                  </tr>
+                </thead>
+                <tbody id="adminAuditBody">
+                  <tr>
+                    <td colspan="5" style="text-align:center; padding:32px; color:var(--text-muted);">Loading audit
+                      trail...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 8: ENTERPRISE (RBAC, CLUBS, WEBHOOKS, REMINDERS) ================= -->
+        <section class="admin-view" id="view-enterprise">
+          <div class="dashboard-grid">
+            <div class="panel-card superadmin-only">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Staff RBAC Accounts</h2>
+                  <div class="panel-subtitle">Add gate Volunteers (Scanner-Only) or Event Organizers</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="staffForm" style="margin-bottom:16px;">
+                  <div class="form-grid">
+                    <div class="form-group"><label class="form-label" for="staffName">Name</label><input type="text" id="staffName" class="input-control" placeholder="Riya Verma" required></div>
+                    <div class="form-group"><label class="form-label" for="staffEmail">Email</label><input type="email" id="staffEmail" class="input-control" placeholder="riya@ascentcircle.io" required></div>
+                    <div class="form-group"><label class="form-label" for="staffPassword">Password</label><input type="password" id="staffPassword" class="input-control" minlength="6" placeholder="Min 6 chars" required></div>
+                    <div class="form-group">
+                      <label class="form-label" for="staffRole">Role</label>
+                      <select id="staffRole" class="select-control" style="width:100%;">
+                        <option value="volunteer">Volunteer (QR Scanner Only)</option>
+                        <option value="organizer">Organizer (Full Events &amp; Reports)</option>
+                        <option value="super_admin">Super Admin (Full Control)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Add Staff Account</button></div>
+                  <div id="staffFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div class="table-responsive">
+                  <table class="data-table">
+                    <thead><tr><th>Staff</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody id="adminStaffBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Multi-Club / Tenant Portals</h2>
+                  <div class="panel-subtitle">Branded sub-portals (<code>/c/slug</code>) under Ascent Circle</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="clubForm" style="margin-bottom:16px;">
+                  <div class="form-grid">
+                    <div class="form-group"><label class="form-label" for="clubName">Club Name</label><input type="text" id="clubName" class="input-control" placeholder="CyberSec Guild" required></div>
+                    <div class="form-group"><label class="form-label" for="clubSlug">Portal Slug</label><input type="text" id="clubSlug" class="input-control mono" placeholder="cybersec" required></div>
+                    <div class="form-group"><label class="form-label" for="clubTagline">Tagline</label><input type="text" id="clubTagline" class="input-control" placeholder="Hands-on security labs &amp; CTFs"></div>
+                    <div class="form-group"><label class="form-label" for="clubColor">Accent Color</label><input type="color" id="clubColor" class="input-control" value="#4f46e5" style="height:40px; padding:4px;"></div>
+                  </div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Create Club Portal</button></div>
+                  <div id="clubFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div id="adminClubsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Discord &amp; Slack Webhooks</h2>
+                  <div class="panel-subtitle">Instant channel alerts on bookings, 80%/100% capacity, and payments</div>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="webhookForm" style="margin-bottom:16px;">
+                  <div class="form-grid">
+                    <div class="form-group"><label class="form-label" for="whName">Integration Name</label><input type="text" id="whName" class="input-control" placeholder="Ascent Circle Discord" required></div>
+                    <div class="form-group">
+                      <label class="form-label" for="whChannel">Channel Type</label>
+                      <select id="whChannel" class="select-control" style="width:100%;">
+                        <option value="discord">Discord</option>
+                        <option value="slack">Slack</option>
+                        <option value="generic">Generic JSON</option>
+                      </select>
+                    </div>
+                    <div class="form-group full"><label class="form-label" for="whUrl">Webhook URL</label><input type="url" id="whUrl" class="input-control" placeholder="https://discord.com/api/webhooks/..." required></div>
+                  </div>
+                  <div style="margin-top:12px;"><button type="submit" class="btn btn-primary btn-sm">Save Webhook</button></div>
+                  <div id="webhookFormMsg" class="form-alert" role="status"></div>
+                </form>
+                <div id="adminWebhooksList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Automated Reminders &amp; Post-Event Drip</h2>
+                  <div class="panel-subtitle">24h &amp; 1h reminders plus post-event certificate &amp; review links</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="runRemindersNowBtn">Run Cycle Now</button>
+              </div>
+              <div class="panel-body">
+                <div id="reminderStatsBox" style="font-size:13.5px; color:var(--text-secondary);">Loading scheduler status...</div>
+                <div id="reminderRunMsg" class="form-alert" role="status"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= COMMAND PALETTE (CTRL+K) ================= -->
+  <div class="cmd-backdrop" id="cmdPaletteBackdrop" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="cmd-dialog">
+      <div class="cmd-input-wrap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input type="text" id="cmdPaletteInput" class="cmd-input"
+          placeholder="Type a command, jump to an event, or search actions...">
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="cmd-list" id="cmdPaletteList"></div>
+      <div class="cmd-footer">
+        <span>Use arrow keys & Enter to run</span>
+        <span class="mono">EventNexus • Powered by Ascent Circle</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 1: CREATE / EDIT EVENT ================= -->
+  <div class="modal-backdrop" id="eventModal" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="eventModalTitle">Create New Event</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="eventModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="eventForm">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="eventName">Event Name <span class="req">*</span></label>
+              <input type="text" id="eventName" class="input-control" placeholder="e.g. Cloud Security Summit 2026"
+                required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventDate">Event Date <span class="req">*</span></label>
+              <input type="date" id="eventDate" class="input-control" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventTime">Start Time</label>
+              <input type="time" id="eventTime" class="input-control" value="10:00">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="location">Venue / Location <span class="req">*</span></label>
+              <input type="text" id="location" class="input-control" placeholder="e.g. Auditorium B3 / Online" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventCategory">Category</label>
+              <select id="eventCategory" class="select-control" style="width:100%;">
+                <option value="General">General</option>
+                <option value="Conference">Conference</option>
+                <option value="Workshop">Workshop</option>
+                <option value="Hackathon">Hackathon</option>
+                <option value="Seminar">Seminar</option>
+                <option value="Networking">Networking</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventType">Capacity Model <span class="req">*</span></label>
+              <select id="eventType" class="select-control" style="width:100%;" required>
+                <option value="limited">Limited Seating</option>
+                <option value="unlimited">Unlimited Open Access</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="maxSlotsGroup">
+              <label class="form-label" for="maxSlots">Maximum Slots <span class="req">*</span></label>
+              <input type="number" id="maxSlots" class="input-control mono" min="1" placeholder="e.g. 100">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventFee">Entry Fee (INR)</label>
+              <input type="number" id="eventFee" class="input-control mono" min="0" max="99999999.99" step="0.01"
+                value="0">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventClubId">Club Workspace</label>
+              <select id="eventClubId" class="select-control" style="width:100%;">
+                <option value="">Default (All Ascent Circle)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="eventMaxTeamSize">Hackathon Team Mode</label>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="eventTeamEnabled"> Enable Teams</label>
+                <input type="number" id="eventMaxTeamSize" class="input-control mono" min="2" max="20" value="4" style="max-width:86px;" title="Max members per team">
+              </div>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="coverUrl">Cover Image URL <span class="form-hint">(Optional)</span></label>
+              <input type="url" id="coverUrl" class="input-control" placeholder="https://images.unsplash.com/...">
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="description">Description <span class="req">*</span></label>
+              <textarea id="description" class="textarea-control"
+                placeholder="Describe the agenda, speakers, prerequisites, and what attendees will learn..."
+                required></textarea>
+            </div>
+          </div>
+          <div id="eventFormMsg" class="form-alert" role="alert"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="eventModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="eventSubmitBtn">Create Event</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: EVENT ROSTER INSPECTOR ================= -->
+  <div class="modal-backdrop" id="rosterModal" role="dialog" aria-modal="true" aria-labelledby="rosterModalTitle">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="rosterModalTitle">Event Attendees</h3>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="rosterBadgesPdfBtn">Badges PDF</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rosterBulkCheckInBtn">Check In All</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rosterModalPdfBtn">PDF Roster</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rosterModalExportBtn">Export CSV</button>
+          <button type="button" class="btn-icon-sm" data-close-modal="rosterModal" aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" x2="6" y1="6" y2="18"></line>
+              <line x1="6" x2="18" y1="6" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-body" id="rosterModalBody" style="padding:0;"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: DELETE EVENT CONFIRMATION ================= -->
+  <div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Delete Event</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="deleteModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:14px; color:var(--text-secondary); line-height:1.6;">
+          Are you sure you want to permanently delete <strong style="color:var(--text-primary);"
+            id="deleteEventNameLabel">this event</strong>? All associated participant registrations will also be
+          removed.
+        </p>
+        <div id="deleteEventMsg" class="form-alert" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="deleteModal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: CANCEL REGISTRATION CONFIRMATION ================= -->
+  <div class="modal-backdrop" id="cancelRegModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>Cancel Registration</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="cancelRegModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:14px; color:var(--text-secondary); line-height:1.6;">
+          Remove <strong style="color:var(--text-primary);" id="cancelRegNameLabel">this attendee</strong> from <strong
+            style="color:var(--text-primary);" id="cancelRegEventLabel">this event</strong>? If a waitlist exists, the
+          earliest waitlisted attendee will be automatically promoted.
+        </p>
+        <div id="cancelRegMsg" class="form-alert" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="cancelRegModal">Keep Seat</button>
+        <button type="button" class="btn btn-danger" id="confirmCancelRegBtn">Cancel Registration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 5: RECORD OFFLINE PAYMENT ================= -->
+  <div class="modal-backdrop" id="paymentModal" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="paymentModalTitle">Record Offline Payment</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="paymentModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="paymentForm">
+        <div class="modal-body">
+          <p id="paymentAmountLabel" style="margin-bottom:14px; font-size:13.5px; color:var(--text-secondary);"></p>
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label" for="paymentMethod">Payment Method</label>
+            <select id="paymentMethod" class="select-control" style="width:100%;" required>
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="other">Other</option>
             </select>
-
-            <input id="maxSlots" placeholder="Max Slots (only for limited events)">
-
-            <button type="submit">Add Event</button>
-        </form>
-
-        <p id="eventMsg"></p>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="paymentReference">Reference / UTR (Optional)</label>
+            <input type="text" id="paymentReference" class="input-control mono" maxlength="120"
+              placeholder="e.g. UTR402918273" autocomplete="off">
+          </div>
+          <div id="paymentFormMsg" class="form-alert" role="alert"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="paymentModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="recordPaymentBtn">Mark Paid</button>
+        </div>
+      </form>
     </div>
+  </div>
 
-
-    <!-- ================= EVENTS LIST ================= -->
-    <div class="card">
-        <h2>📅 All Events</h2>
-
-        <table id="eventsTable">
-            <tr>
-                <th>Name</th>
-                <th>Date</th>
-                <th>Location</th>
-                <th>Type</th>
-                <th>Actions</th>
-            </tr>
-        </table>
+  <!-- ================= MODAL 6: LIVE CAMERA QR SCANNER ================= -->
+  <div class="modal-backdrop" id="qrScannerModal" role="dialog" aria-modal="true" aria-labelledby="qrScannerTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="qrScannerTitle">Live Camera QR Check-In</h3>
+        <button type="button" class="btn-icon-sm" id="closeQrScannerBtn" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="scanner-viewport">
+          <video id="qrVideo" playsinline muted></video>
+          <div class="scanner-reticle">
+            <div class="scanner-laser"></div>
+          </div>
+        </div>
+        <p id="qrScannerStatus"
+          style="margin-top:12px; font-size:13px; color:var(--text-secondary); text-align:center;">
+          Point your camera at an EventNexus QR pass to check in automatically.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="stopQrScannerBtn">Close Scanner</button>
+      </div>
     </div>
+  </div>
 
-
-    <!-- ================= REPORTS ================= -->
-    <div class="card">
-        <h2>📊 Reports</h2>
-
-        <button onclick="viewData()">👀 View All Data</button>
-        <button onclick="downloadReport()">📄 Download Full Report</button>
-
-        <div id="dataContainer"></div>
+  <!-- ================= MODAL 7: BULK CSV ATTENDEE IMPORT ================= -->
+  <div class="modal-backdrop" id="importCsvModal" role="dialog" aria-modal="true" aria-labelledby="importCsvTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="importCsvTitle">Bulk Import Attendees (CSV)</h3>
+        <button type="button" class="btn-icon-sm" data-close-modal="importCsvModal" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" x2="6" y1="6" y2="18"></line>
+            <line x1="6" x2="18" y1="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="importCsvForm">
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label" for="importCsvEventId">Target Event <span class="req">*</span></label>
+            <select id="importCsvEventId" class="select-control" style="width:100%;" required>
+              <option value="">Select an event...</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:12px;">
+            <label class="form-label" for="importCsvFile">CSV File <span class="req">*</span></label>
+            <input type="file" id="importCsvFile" class="input-control" accept=".csv,text/csv" required>
+            <span class="form-hint">Columns: <code>name,email,uid,college,phone,user_type</code> (max 500 rows). Duplicates are skipped automatically; overflow enters waitlist.</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
+            <span id="importCsvPreview" style="font-size:12.5px; color:var(--text-secondary);">No file loaded yet.</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="downloadSampleCsvBtn">Download Sample CSV</button>
+          </div>
+          <div id="importCsvMsg" class="form-alert" role="status" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="importCsvModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="importCsvSubmitBtn">Import Attendees</button>
+        </div>
+      </form>
     </div>
+  </div>
 
-</div>
-
-
-<!-- ================= SCRIPT ================= -->
-<script src="js/script.js"></script>
-
-<script>
-const pass = prompt("Enter Admin Password:");
-if (pass !== "admin123") {
-    alert("Access Denied ❌");
-    window.location.href = "index.html";
-}
-// ===============================
-// LOAD EVENTS INTO TABLE
-// ===============================
-async function loadAdminEvents() {
-    try {
-        const res = await fetch("http://localhost:2000/api/events");
-        const events = await res.json();
-
-        const table = document.getElementById("eventsTable");
-
-        table.innerHTML = `
-            <tr>
-                <th>Name</th>
-                <th>Date</th>
-                <th>Location</th>
-                <th>Type</th>
-                <th>Actions</th>
-            </tr>
-        `;
-
-        events.forEach(event => {
-            table.innerHTML += `
-            <tr>
-                <td>${event.event_name}</td>
-                <td>${new Date(event.event_date).toLocaleDateString()}</td>
-                <td>${event.location}</td>
-                <td>${event.event_type}</td>
-                <td class="actions">
-    <button onclick="viewEventReport(${event.event_id})">View</button>
-    <button onclick="editEvent(${event.event_id})">Edit</button>
-    <button onclick="deleteEvent(${event.event_id})">Delete</button>
-</td>
-            </tr>
-            `;
-        });
-
-    } catch (err) {
-        console.error("Error loading events:", err);
-    }
-}
-
-function updateEventInUI(id, name, location, date) {
-    const rows = document.querySelectorAll("table tr");
-
-    rows.forEach(row => {
-        if (row.innerHTML.includes(`editEvent(${id})`)) {
-            const cells = row.querySelectorAll("td");
-
-            cells[0].innerText = name;
-            cells[1].innerText = new Date(date).toLocaleDateString();
-            cells[2].innerText = location;
-        }
-    });
-}
-// ===============================
-// INIT
-// ===============================
-window.onload = function () {
-    loadAdminEvents();
-
-    const form = document.getElementById("eventForm");
-    if (form) {
-        form.addEventListener("submit", handleAddEvent);
-    }
-};
-</script>
-
+  <script src="js/script.js"></script>
+  <script src="js/enterprise.js"></script>
+  <script src="js/transitions3d.js"></script>
 </body>
 
 </html>
