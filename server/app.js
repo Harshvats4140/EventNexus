@@ -6,7 +6,12 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const { db, ensureSchemaUpgrades, pingDatabase, closePool } = require("./db");
-const { streamExecutiveReport, streamEventRosterReport, streamCertificatePdf } = require("./pdfReport");
+const {
+  streamExecutiveReport,
+  streamEventRosterReport,
+  streamCertificatePdf,
+  streamParticipantIdCardPdf
+} = require("./pdfReport");
 const mailer = require("./mailer");
 const { createEnterpriseRouter, hashStaffPassword, verifyStaffPassword } = require("./enterpriseRoutes");
 const { createPlatformRouter } = require("./platformRoutes");
@@ -434,6 +439,13 @@ function requireRole(allowedRoles, resolveEventId = null) {
           return res.status(404).json({ success: false, error: "Event not found." });
         }
         const placeholders = eventIds.map(() => "?").join(", ");
+        const [existsRows] = await db.query(
+          `SELECT event_id FROM events WHERE event_id IN (${placeholders})`,
+          eventIds
+        );
+        if (existsRows.length !== eventIds.length) {
+          return res.status(404).json({ success: false, error: "This event no longer exists. Please refresh the page." });
+        }
         const scope = getEventScopeClause(req.admin, "");
         const [rows] = await db.query(
           `SELECT event_id FROM events WHERE event_id IN (${placeholders}) ${scope.andClause}`,
@@ -1029,9 +1041,10 @@ app.get("/api/events", async (req, res) => {
       ) rev ON rev.event_id = e.event_id
       ORDER BY e.event_date ASC, e.event_id DESC
     `);
-    apiCache.set("public:events", rows, 4000);
+    const publicRows = rows.map(({ certificate_config_json, certificate_released_at, ...event }) => event);
+    apiCache.set("public:events", publicRows, 4000);
     res.setHeader("X-Cache", "MISS");
-    res.json(rows);
+    res.json(publicRows);
   } catch (err) {
     console.error("Get events error:", err);
     res.status(500).json({ error: "Failed to load events." });
@@ -1098,7 +1111,8 @@ app.get("/api/events/:id", async (req, res) => {
     if (rows.length === 0) {
       return res.status(404).json({ error: "Event not found." });
     }
-    res.json(rows[0]);
+    const { certificate_config_json, certificate_released_at, ...publicEvent } = rows[0];
+    res.json(publicEvent);
   } catch (err) {
     console.error("Get single event error:", err);
     res.status(500).json({ error: "Failed to load event details." });
@@ -1457,7 +1471,8 @@ app.get("/api/my-passes", lookupLimiter, async (req, res) => {
         e.location,
         e.category,
         e.fee,
-        e.description
+        e.description,
+        e.certificate_released
       FROM registrations r
       JOIN users u ON r.user_id = u.user_id
       JOIN events e ON r.event_id = e.event_id
@@ -1824,6 +1839,7 @@ app.get("/api/all-data", requireAdmin, async (req, res) => {
         e.location,
         e.category,
         e.fee,
+        e.certificate_released,
         c.name AS club_name,
         c.slug AS club_slug,
         r.reg_date
@@ -2252,8 +2268,11 @@ app.post("/api/announcements", requireEventAdmin((req) => req.body?.event_id), a
   if (!Number.isInteger(event_id) || event_id < 1) {
     return res.status(400).json({ success: false, error: "Please select an event." });
   }
-  if (title.length < 2 || title.length > 160 || message.length < 4 || message.length > 10000) {
-    return res.status(400).json({ success: false, error: "Enter a valid title and message." });
+  if (title.length < 2 || title.length > 160) {
+    return res.status(400).json({ success: false, error: "Headline must be between 2 and 160 characters." });
+  }
+  if (message.length < 4 || message.length > 10000) {
+    return res.status(400).json({ success: false, error: "Message must be at least 4 characters long." });
   }
 
   try {
@@ -2383,7 +2402,7 @@ app.get("/api/certificate", lookupLimiter, async (req, res) => {
     const [rows] = await db.query(
       `SELECT r.reg_id, r.pass_code, COALESCE(r.status, 'confirmed') AS status, r.checked_in,
               u.name, u.email, u.uid, u.college,
-              e.event_name, e.event_date, e.location, e.category
+              e.event_name, e.event_date, e.location, e.category, e.certificate_released, e.certificate_config_json
        FROM registrations r
        JOIN users u ON r.user_id = u.user_id
        JOIN events e ON r.event_id = e.event_id
@@ -2398,15 +2417,59 @@ app.get("/api/certificate", lookupLimiter, async (req, res) => {
     if (rec.status === "waitlisted") {
       return res.status(400).json({ error: "Certificates are only available for confirmed participants." });
     }
+    if (Number(rec.certificate_released) !== 1) {
+      return res.status(403).json({ error: "The organizer has not released certificates for this event yet. Please check again later." });
+    }
 
+    res.setHeader("Cache-Control", "private, no-store");
     streamCertificatePdf(res, {
       attendee: { name: rec.name, email: rec.email, uid: rec.uid, college: rec.college },
-      event: { event_name: rec.event_name, event_date: rec.event_date, location: rec.location, category: rec.category },
+      event: {
+        event_name: rec.event_name,
+        event_date: rec.event_date,
+        location: rec.location,
+        category: rec.category,
+        certificate_config_json: rec.certificate_config_json
+      },
       registration: { reg_id: rec.reg_id, pass_code: rec.pass_code, checked_in: rec.checked_in }
     });
   } catch (err) {
     console.error("Certificate generation error:", err);
     res.status(500).json({ error: "Failed to generate PDF certificate." });
+  }
+});
+
+app.get("/api/participant-id-card", lookupLimiter, async (req, res) => {
+  const passCode = String(req.query.pass_code || req.query.code || "").trim().toUpperCase();
+  if (!PASS_CODE_RE.test(passCode)) {
+    return res.status(400).json({ error: "Enter a valid pass code to open the participant ID card." });
+  }
+  try {
+    const [rows] = await db.query(
+      `SELECT r.reg_id, r.pass_code, COALESCE(r.status, 'confirmed') AS status,
+              u.name, u.uid, u.college, u.user_type,
+              e.event_id, e.event_name, e.event_date
+       FROM registrations r
+       JOIN users u ON r.user_id = u.user_id
+       JOIN events e ON r.event_id = e.event_id
+       WHERE UPPER(r.pass_code) = ?
+       LIMIT 1`,
+      [passCode]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "No participant was found for this pass." });
+    const rec = rows[0];
+    if (rec.status === "waitlisted") {
+      return res.status(400).json({ error: "ID cards are available after a place is confirmed." });
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    streamParticipantIdCardPdf(res, {
+      attendee: { name: rec.name, uid: rec.uid, college: rec.college, user_type: rec.user_type },
+      event: { event_id: rec.event_id, event_name: rec.event_name, event_date: rec.event_date },
+      registration: { reg_id: rec.reg_id, pass_code: rec.pass_code }
+    });
+  } catch (err) {
+    console.error("Participant ID card generation error:", err);
+    res.status(500).json({ error: "Could not create the participant ID card." });
   }
 });
 

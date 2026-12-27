@@ -2088,12 +2088,22 @@ function initAnnouncementForm() {
     btn.disabled = true;
     btn.textContent = "Publishing...";
     try {
+      const titleVal = document.getElementById("annTitle").value.trim();
+      const messageVal = document.getElementById("annMessage").value.trim();
+      if (titleVal.length < 2) {
+        setInlineMessage("annFormMsg", "Headline must be at least 2 characters.", "error");
+        return;
+      }
+      if (messageVal.length < 4) {
+        setInlineMessage("annFormMsg", "Message must be at least 4 characters.", "error");
+        return;
+      }
       const res = await adminFetch("/announcements", {
         method: "POST",
         body: JSON.stringify({
           event_id: Number(document.getElementById("annEventId").value),
-          title: document.getElementById("annTitle").value.trim(),
-          message: document.getElementById("annMessage").value.trim(),
+          title: titleVal,
+          message: messageVal,
           send_email: document.getElementById("annSendEmail").checked
         })
       });
@@ -2108,12 +2118,13 @@ function initAnnouncementForm() {
         showToast("Announcement published", msg, "success");
         await refreshAdminData();
       } else {
+        if (res.status === 404) await refreshAdminData();
         setInlineMessage("annFormMsg", result.error || "Could not publish update.", "error");
         showToast("Publish failed", result.error || "Could not publish update.", "error");
       }
     } catch {
-      setInlineMessage("annFormMsg", "Server error while publishing announcement.", "error");
-      showToast("Server error", "Could not publish update.", "error");
+      setInlineMessage("annFormMsg", "We couldn't connect right now. Please try again in a moment.", "error");
+      showToast("Connection issue", "Could not publish update right now.", "error");
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
