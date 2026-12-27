@@ -223,13 +223,13 @@ async function sendWelcomeOrganizer({ name, email }) {
   return true;
 }
 
-async function sendWorkspaceInvite({ name, inviterName, workspaceName, email, inviteUrl, expiresAt }) {
+async function sendWorkspaceInvite({ name, inviterName, workspaceName, email, inviteUrl, expiresAt, role = "volunteer" }) {
   if (!isConfigured()) return false;
   const safeName = name || "there";
   const subject = `You're invited to ${workspaceName} on EventNexus`;
   const text = [
     `Hello ${safeName},`,
-    `${inviterName} invited you to join ${workspaceName} as an event team member.`,
+    `${inviterName} invited you to join ${workspaceName} as ${role === "organizer" ? "a workspace organizer" : "an event volunteer"}.`,
     `Accept the invitation and choose a password: ${inviteUrl}`,
     `This one-time link expires ${expiresAt}.`,
     "If you were not expecting this invitation, you can ignore this email.",
@@ -239,10 +239,26 @@ async function sendWorkspaceInvite({ name, inviterName, workspaceName, email, in
     <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;">
       <p style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 10px;">EventNexus â€¢ Powered by Ascent Circle</p>
       <h2 style="margin:0 0 12px;color:#101828;">Join ${escapeHtml(workspaceName)}</h2>
-      <p style="color:#475467;line-height:1.6;">Hello ${escapeHtml(safeName)}, ${escapeHtml(inviterName)} invited you to join the event team for <strong>${escapeHtml(workspaceName)}</strong>.</p>
+      <p style="color:#475467;line-height:1.6;">Hello ${escapeHtml(safeName)}, ${escapeHtml(inviterName)} invited you to join <strong>${escapeHtml(workspaceName)}</strong> as ${role === "organizer" ? "a workspace organizer" : "an event volunteer"}.</p>
       <p style="margin:24px 0;"><a href="${escapeHtml(inviteUrl)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700;">Accept invitation</a></p>
       <p style="color:#667085;font-size:13px;">This one-time link expires ${escapeHtml(expiresAt)}. If you were not expecting this invitation, you can ignore this email.</p>
     </div>`;
+  await transporter.sendMail({ from: emailFrom, to: email, subject, text, html });
+  return true;
+}
+
+async function sendNewsletterWelcome({ email }) {
+  if (!isConfigured()) return false;
+  const subject = "You're subscribed to EventNexus Event Alerts";
+  const text = `Hello,\n\nThanks for subscribing to EventNexus event alerts! We'll let you know whenever flagship summits, workshops, and community gatherings launch.\n\nQuestions? Contact ascentcircle.official@gmail.com or +91 8708083952.\n\n— EventNexus • Powered by Ascent Circle`;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;">
+      <p style="font-size:12px;font-weight:700;letter-spacing:0.08em;color:#4f46e5;text-transform:uppercase;margin:0 0 8px;">EventNexus • Powered by Ascent Circle</p>
+      <h2 style="margin:0 0 10px;color:#0f172a;">You're on the Event Alerts list!</h2>
+      <p style="color:#334155;font-size:14px;line-height:1.6;">Thanks for subscribing. We'll notify you as soon as new flagship events, festivals, and workshops open for registration.</p>
+      <p style="color:#64748b;font-size:12.5px;margin-top:18px;">Need help? Reach us at <a href="mailto:ascentcircle.official@gmail.com">ascentcircle.official@gmail.com</a> or +91 8708083952.</p>
+    </div>
+  `;
   await transporter.sendMail({ from: emailFrom, to: email, subject, text, html });
   return true;
 }
@@ -257,5 +273,6 @@ module.exports = {
   sendPostEventFollowup,
   sendPasswordResetCode,
   sendWelcomeOrganizer,
-  sendWorkspaceInvite
+  sendWorkspaceInvite,
+  sendNewsletterWelcome
 };

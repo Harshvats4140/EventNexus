@@ -2493,8 +2493,22 @@ app.post("/api/newsletter", lookupLimiter, async (req, res) => {
     return res.status(400).json({ success: false, error: "Enter a valid email address to subscribe." });
   }
   try {
-    await db.query("INSERT IGNORE INTO newsletter_subscribers (email, source) VALUES (?, 'footer')", [email]);
-    res.json({ success: true, message: "Subscribed! You'll get alerts when flagship Ascent Circle events launch." });
+    const [result] = await db.query(
+      "INSERT IGNORE INTO newsletter_subscribers (email, source) VALUES (?, 'footer')",
+      [email]
+    );
+    const alreadySubscribed = result.affectedRows === 0;
+    if (!alreadySubscribed) {
+      logAudit("NEWSLETTER_SUBSCRIBED", "newsletter", result.insertId || null, `${email} subscribed to event alerts`, email);
+      mailer.sendNewsletterWelcome({ email }).catch(() => {});
+    }
+    res.json({
+      success: true,
+      already_subscribed: alreadySubscribed,
+      message: alreadySubscribed
+        ? "You're already subscribed! We'll notify you as soon as new events open."
+        : "Subscribed! You're on the EventNexus event alert list."
+    });
   } catch (err) {
     console.error("Newsletter subscribe error:", err);
     res.status(500).json({ success: false, error: "Could not subscribe right now." });

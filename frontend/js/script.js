@@ -15,6 +15,8 @@ const API_BASE = (() => {
   if (isLocalHost && port && port !== "2000") return "http://localhost:2000/api";
   return "/api";
 })();
+const footerSystemStatusLink = document.getElementById("footerSystemStatusLink");
+if (footerSystemStatusLink) footerSystemStatusLink.href = `${API_BASE}/health`;
 
 const SESSION_TOKEN_KEY = "eventnexus_session_token";
 const REGISTRATION_SOURCE_KEY = "eventnexus_registration_source";
@@ -3710,7 +3712,7 @@ function initPublicPortalShowcase() {
           setInlineMessage("supportFormMsg", data.error || "Could not send support request.", "error");
         }
       } catch {
-        setInlineMessage("supportFormMsg", "Unable to reach EventNexus server. Please email support@ascentcircle.io.", "error");
+        setInlineMessage("supportFormMsg", "Unable to reach EventNexus server. Please email ascentcircle.official@gmail.com or call +91 8708083952.", "error");
       } finally {
         btn.disabled = false;
         btn.textContent = orig;

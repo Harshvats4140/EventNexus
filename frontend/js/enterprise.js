@@ -685,6 +685,21 @@
     }
   };
 
+  window.exportSubscribersCsv = function () {
+    const subs = window._cachedNewsletterSubs || [];
+    if (subs.length === 0) {
+      return showToast("No subscribers yet", "Visitors who subscribe in the footer appear here.", "info");
+    }
+    if (typeof exportToCsv === "function") {
+      exportToCsv(
+        "eventnexus-newsletter-subscribers.csv",
+        ["Email", "Source", "Subscribed At"],
+        subs.map((s) => [s.email, s.source || "footer", s.created_at || ""])
+      );
+      showToast("Subscribers exported", `Exported ${subs.length} emails — ready to import into mailpilot.cv.`, "success");
+    }
+  };
+
   window.updateSupportTicketStatus = async function (ticketId, status) {
     const res = await adminFetch(`/support/${ticketId}`, {
       method: "PATCH",
@@ -1052,6 +1067,7 @@
 
     if (subRes?.ok) {
       const subs = await subRes.json().catch(() => []);
+      window._cachedNewsletterSubs = subs;
       const countEl = document.getElementById("adminSubscribersCount");
       if (countEl) countEl.textContent = `${subs.length} subscriber${subs.length === 1 ? "" : "s"}`;
       const listEl = document.getElementById("adminSubscribersList");
