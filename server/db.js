@@ -129,10 +129,12 @@ async function ensureSchemaUpgrades() {
       user_id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(100) NOT NULL,
       email VARCHAR(100) NOT NULL UNIQUE,
+      password_hash VARCHAR(200) DEFAULT NULL,
+      auth_version INT UNSIGNED NOT NULL DEFAULT 1,
       uid VARCHAR(50),
       college VARCHAR(100),
       phone VARCHAR(20),
-      user_type ENUM('student','professional') NOT NULL,
+      user_type ENUM('student','professional') NOT NULL DEFAULT 'student',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS events (
@@ -417,6 +419,8 @@ async function ensureSchemaUpgrades() {
     { table: "clubs", column: "custom_domain_token", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_token VARCHAR(64) DEFAULT NULL AFTER custom_domain_verified" },
     { table: "staff_users", column: "auth_version", ddl: "ALTER TABLE staff_users ADD COLUMN auth_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER active" },
     { table: "password_resets", column: "attempt_count", ddl: "ALTER TABLE password_resets ADD COLUMN attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER used" },
+    { table: "users", column: "password_hash", ddl: "ALTER TABLE users ADD COLUMN password_hash VARCHAR(200) DEFAULT NULL AFTER email" },
+    { table: "users", column: "auth_version", ddl: "ALTER TABLE users ADD COLUMN auth_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER password_hash" },
     { table: "events", column: "event_time", ddl: "ALTER TABLE events ADD COLUMN event_time VARCHAR(20) NOT NULL DEFAULT '10:00' AFTER event_date" },
     { table: "events", column: "category", ddl: "ALTER TABLE events ADD COLUMN category VARCHAR(60) NOT NULL DEFAULT 'General' AFTER location" },
     { table: "events", column: "cover_url", ddl: "ALTER TABLE events ADD COLUMN cover_url VARCHAR(500) DEFAULT NULL AFTER category" },

@@ -146,6 +146,8 @@
 
     const map = {
       ADMIN_LOGIN: { cat: "security", label: "Sign In", tone: "badge-success", summary: `${actor} signed in to their account.` },
+      PARTICIPANT_LOGIN: { cat: "security", label: "Participant Sign In", tone: "badge-success", summary: rawDetails || `${actor} signed in to their participant account.` },
+      PARTICIPANT_SIGNUP: { cat: "security", label: "New Participant", tone: "badge-accent", summary: rawDetails || `${actor} created a participant account.` },
       LOGIN_FAILED: { cat: "security", label: "Sign-In Didn't Work", tone: "badge-warning", summary: "Someone entered the wrong email or password." },
       LOGIN_LOCKED: { cat: "security", label: "Sign-In Paused", tone: "badge-danger", summary: "Sign-in was paused after several incorrect tries." },
       PASSWORD_RESET_REQUESTED: { cat: "security", label: "Password Help", tone: "badge-warning", summary: `${actor} asked to reset their password.` },
@@ -154,21 +156,54 @@
       ADMIN_PASSWORD_RESET: { cat: "security", label: "Password Changed", tone: "badge-warning", summary: "A team member's password was changed by the platform owner." },
       SESSIONS_REVOKED: { cat: "security", label: "Everyone Signed Out", tone: "badge-danger", summary: `${actor} signed everyone out of EventNexus.` },
       ORGANIZER_SIGNUP: { cat: "security", label: "New Organizer", tone: "badge-accent", summary: rawDetails || `${actor} created a new organizer account.` },
+      STAFF_CREATED: { cat: "admin", label: "Staff Added", tone: "badge-success", summary: rawDetails || `${actor} created a new team account.` },
+      STAFF_TOGGLED: { cat: "admin", label: "Account Status", tone: "badge-neutral", summary: rawDetails || `${actor} enabled or disabled a team account.` },
+      STAFF_DELETED: { cat: "admin", label: "Account Deleted", tone: "badge-danger", summary: rawDetails || `${actor} removed a team account.` },
       STAFF_ROLE_CHANGED: { cat: "admin", label: "Role Changed", tone: "badge-accent", summary: rawDetails || `Updated a team member's role.` },
       BULK_STAFF_STATUS: { cat: "admin", label: "Bulk Account Update", tone: "badge-accent", summary: rawDetails || `Updated status for multiple accounts.` },
       BULK_STAFF_DELETED: { cat: "admin", label: "Accounts Deleted", tone: "badge-danger", summary: rawDetails || `Removed multiple staff accounts.` },
+      CLUB_CREATED: { cat: "admin", label: "Workspace Created", tone: "badge-success", summary: rawDetails || `${actor} created a new workspace.` },
+      CLUB_UPDATED: { cat: "admin", label: "Workspace Updated", tone: "badge-neutral", summary: rawDetails || `${actor} updated workspace details.` },
+      CLUB_DELETED: { cat: "admin", label: "Workspace Deleted", tone: "badge-danger", summary: rawDetails || `${actor} deleted a workspace.` },
+      WORKSPACE_UPDATED: { cat: "admin", label: "Workspace Settings", tone: "badge-neutral", summary: rawDetails || `${actor} updated workspace profile settings.` },
+      WORKSPACE_SLUG_UPDATED: { cat: "admin", label: "Portal Address", tone: "badge-accent", summary: rawDetails || `${actor} updated the workspace portal address.` },
+      WORKSPACE_LOGO_UPDATED: { cat: "admin", label: "Workspace Logo", tone: "badge-neutral", summary: rawDetails || `${actor} updated the workspace logo.` },
+      WORKSPACE_DOMAIN_UPDATED: { cat: "admin", label: "Custom Domain", tone: "badge-accent", summary: rawDetails || `${actor} configured a custom domain.` },
+      WORKSPACE_DOMAIN_VERIFIED: { cat: "admin", label: "Domain Verified", tone: "badge-success", summary: rawDetails || `${actor} verified a custom workspace domain.` },
+      WORKSPACE_INVITE_CREATED: { cat: "security", label: "Teammate Invited", tone: "badge-accent", summary: rawDetails || `${actor} sent a workspace team invitation.` },
+      WORKSPACE_INVITE_ACCEPTED: { cat: "security", label: "Invite Accepted", tone: "badge-success", summary: rawDetails || `${actor} accepted a workspace invitation.` },
+      WORKSPACE_INVITE_REVOKED: { cat: "security", label: "Invite Revoked", tone: "badge-warning", summary: rawDetails || `${actor} revoked a pending invitation.` },
+      WORKSPACE_TEAM_ACCESS_CHANGED: { cat: "security", label: "Team Access", tone: "badge-accent", summary: rawDetails || `${actor} updated a teammate's access.` },
+      WORKSPACE_EXPORT_CREATED: { cat: "admin", label: "Workspace Export", tone: "badge-neutral", summary: rawDetails || `${actor} exported workspace data.` },
       EVENT_CREATED: { cat: "events", label: "Event Created", tone: "badge-success", summary: rawDetails || `${actor} created a new event.` },
       EVENT_UPDATED: { cat: "events", label: "Event Edited", tone: "badge-neutral", summary: rawDetails || `${actor} updated event details.` },
       EVENT_DELETED: { cat: "events", label: "Event Deleted", tone: "badge-danger", summary: rawDetails || `${actor} deleted an event.` },
       BULK_EVENTS_DELETED: { cat: "events", label: "Bulk Events Deleted", tone: "badge-danger", summary: rawDetails || `Deleted multiple events in bulk.` },
       BULK_EVENTS_REASSIGNED: { cat: "events", label: "Events Moved", tone: "badge-accent", summary: rawDetails || `Moved multiple events to another workspace.` },
+      SESSION_ADDED: { cat: "events", label: "Session Added", tone: "badge-success", summary: rawDetails || `${actor} added an agenda session.` },
+      SESSION_REMOVED: { cat: "events", label: "Session Removed", tone: "badge-warning", summary: rawDetails || `${actor} removed an agenda session.` },
+      SPEAKER_ADDED: { cat: "events", label: "Speaker Added", tone: "badge-success", summary: rawDetails || `${actor} added an event speaker.` },
+      SPEAKER_REMOVED: { cat: "events", label: "Speaker Removed", tone: "badge-warning", summary: rawDetails || `${actor} removed an event speaker.` },
+      POLL_CREATED: { cat: "events", label: "Live Poll Created", tone: "badge-accent", summary: rawDetails || `${actor} created a live event poll.` },
+      TIER_CREATED: { cat: "events", label: "Ticket Tier Added", tone: "badge-accent", summary: rawDetails || `${actor} added a ticket tier.` },
+      CERTIFICATE_DESIGN_SAVED: { cat: "events", label: "Certificate Design", tone: "badge-accent", summary: rawDetails || `${actor} saved certificate template settings.` },
+      CERTIFICATES_RELEASED: { cat: "events", label: "Certificates Released", tone: "badge-success", summary: rawDetails || `${actor} released participant certificates.` },
+      CERTIFICATES_HIDDEN: { cat: "events", label: "Certificates Hidden", tone: "badge-warning", summary: rawDetails || `${actor} hid participant certificates.` },
       REGISTRATION_CREATED: { cat: "attendees", label: "New Registration", tone: "badge-success", summary: rawDetails || `A participant registered for an event.` },
+      REGISTRATION_CANCELED: { cat: "attendees", label: "Registration Canceled", tone: "badge-warning", summary: rawDetails || `${actor} canceled an attendee registration.` },
+      SELF_CANCEL: { cat: "attendees", label: "Self Canceled", tone: "badge-warning", summary: rawDetails || `An attendee canceled their own registration.` },
+      WAITLIST_PROMOTED: { cat: "attendees", label: "Waitlist Promoted", tone: "badge-success", summary: rawDetails || `A waitlisted attendee was promoted to confirmed.` },
       ATTENDEE_CHECKED_IN: { cat: "attendees", label: "Checked In", tone: "badge-success", summary: rawDetails || `An attendee was checked in at the venue.` },
+      QR_CHECK_IN: { cat: "attendees", label: "QR Check-In", tone: "badge-success", summary: rawDetails || `An attendee was checked in via QR scan.` },
       BULK_CHECKIN: { cat: "attendees", label: "Arrivals Marked", tone: "badge-success", summary: rawDetails || `Marked several attendees as arrived.` },
+      BULK_CHECK_IN: { cat: "attendees", label: "Arrivals Marked", tone: "badge-success", summary: rawDetails || `Marked several attendees as arrived.` },
       BULK_UNCHECKIN: { cat: "attendees", label: "Check-In Reverted", tone: "badge-warning", summary: rawDetails || `Reverted check-in for multiple attendees.` },
       BULK_REGISTRATIONS_DELETED: { cat: "attendees", label: "Bulk Removed", tone: "badge-danger", summary: rawDetails || `Removed multiple registrations in bulk.` },
       ATTENDEES_IMPORTED: { cat: "attendees", label: "Attendees Added", tone: "badge-accent", summary: rawDetails || `Added attendees from a spreadsheet.` },
-      PAYMENT_RECORDED: { cat: "payments", label: "Payment Received", tone: "badge-success", summary: rawDetails || `Recorded an attendee ticket payment.` },
+      OFFLINE_SYNC: { cat: "attendees", label: "Check-In Synced", tone: "badge-success", summary: rawDetails || `Synced offline venue check-ins.` },
+      PAYMENT_RECORDED: { cat: "payments", label: "Payment Updated", tone: "badge-success", summary: rawDetails || `Updated an attendee ticket payment status.` },
+      PAYMENT_PROOF_SUBMITTED: { cat: "payments", label: "UPI UTR Submitted", tone: "badge-warning", summary: rawDetails || `A participant submitted a UPI Transaction ID for verification.` },
+      ONLINE_PAYMENT_VERIFIED: { cat: "payments", label: "Payment Verified", tone: "badge-success", summary: rawDetails || `Verified an attendee payment.` },
       PROMO_CREATED: { cat: "payments", label: "Promo Created", tone: "badge-accent", summary: rawDetails || `Created a new discount promo code.` },
       PROMO_TOGGLED: { cat: "payments", label: "Promo Updated", tone: "badge-neutral", summary: rawDetails || `Paused or activated a promo code.` },
       PROMO_DELETED: { cat: "payments", label: "Promo Deleted", tone: "badge-danger", summary: rawDetails || `Deleted a promo code.` },
@@ -178,6 +213,8 @@
       SUPPORT_DELETED: { cat: "support", label: "Ticket Deleted", tone: "badge-danger", summary: rawDetails || `Deleted a support ticket.` },
       SUPPORT_BULK_RESOLVED: { cat: "support", label: "Tickets Resolved", tone: "badge-success", summary: rawDetails || `Marked open support tickets resolved.` },
       NEWSLETTER_SUBSCRIBED: { cat: "support", label: "New Subscriber", tone: "badge-success", summary: rawDetails || `A visitor subscribed to Event Alerts.` },
+      REMINDERS_RUN: { cat: "support", label: "Reminders Checked", tone: "badge-neutral", summary: rawDetails || `Ran event reminder email check.` },
+      WEBHOOK_CREATED: { cat: "admin", label: "Event Alert Added", tone: "badge-accent", summary: rawDetails || `${actor} added an event alert channel.` },
       PLATFORM_SETTINGS_UPDATED: { cat: "admin", label: "Site Controls", tone: "badge-accent", summary: rawDetails || `Updated site banner or maintenance settings.` },
       CACHE_CLEARED: { cat: "admin", label: "Public Pages Refreshed", tone: "badge-neutral", summary: `Refreshed information shown on public pages.` },
       PLATFORM_BACKUP: { cat: "admin", label: "Backup Downloaded", tone: "badge-accent", summary: `${actor} downloaded a complete platform backup.` }
@@ -503,7 +540,8 @@
       const user = await readJson(await api("/admin/me"));
       if (!user.authenticated) return;
       if (user.role !== "super_admin") {
-        window.location.replace("admin.html");
+        const who = user.email ? `${user.name || "Organizer"} (${user.email})` : (user.name || "an organizer");
+        setLoginMessage(`You are currently signed in as ${who}. Sign in below with your Site Owner account to open Platform Admin.`, "info");
         return;
       }
       await openPlatformConsole(user);

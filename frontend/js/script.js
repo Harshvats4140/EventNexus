@@ -922,9 +922,14 @@ function initPassLookupModal() {
     });
   }
 
-  // Auto-open Find My Pass when arriving via direct certificate/pass share link (?openPass=1)
+  // Handle legacy #my-passes / #find-pass / ?openPass=1 deep links
   try {
     const params = new URLSearchParams(window.location.search);
+    if (window.location.hash === "#my-passes") {
+      const prefill = params.get("code");
+      window.location.replace(prefill ? `my-events.html?code=${encodeURIComponent(prefill.trim().toUpperCase())}` : "my-events.html");
+      return;
+    }
     if (params.get("openPass") === "1" || window.location.hash === "#find-pass") {
       openModal("passLookupModal");
       const prefill = params.get("code");
@@ -938,8 +943,11 @@ function initPassLookupModal() {
   } catch {}
 
   async function runLookup(q) {
-    if (!/^EVR-[A-F0-9]{20}$/i.test(q)) {
-      showToast("Pass code required", "Enter the private code from your registration email or QR pass.", "info");
+    const cleaned = String(q || "").trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleaned);
+    const isCode = /^EVR-[A-F0-9]{20}$/i.test(cleaned);
+    if (!isEmail && !isCode) {
+      showToast("Email or pass code required", "Enter the email address you registered with (or your EVR pass code).", "info");
       return;
     }
     const btn = document.getElementById("passLookupSubmitBtn");
@@ -948,7 +956,12 @@ function initPassLookupModal() {
     btn.innerHTML = `<span class="spinner"></span> Searching...`;
 
     try {
-      const param = `code=${encodeURIComponent(q.toUpperCase())}`;
+      const param = isEmail
+        ? `email=${encodeURIComponent(cleaned.toLowerCase())}`
+        : `code=${encodeURIComponent(cleaned.toUpperCase())}`;
+      if (isEmail) {
+        try { localStorage.setItem("eventnexus_my_email", cleaned.toLowerCase()); } catch {}
+      }
       const res = await fetch(`${API_BASE}/my-passes?${param}`);
       const data = await res.json();
       const passes = data.passes || [];
@@ -1494,6 +1507,23 @@ async function initBookingPage() {
       if (res.ok) {
         bookingEvent = await res.json();
         populateBookingSummary(bookingEvent);
+      } else {
+        const box = document.getElementById("formAlert");
+        if (box) {
+          box.className = "form-alert show error";
+          box.innerHTML = `${ICONS.alertCircle} <span>This event could not be found or is no longer available. <a href="index.html" style="text-decoration:underline; font-weight:600;">Browse upcoming events</a>.</span>`;
+        }
+        const sumName = document.getElementById("summaryEventName");
+        if (sumName) sumName.textContent = "Event unavailable";
+        ["summaryEventDate", "summaryEventLocation", "summaryEventCapacity"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = "—";
+        });
+        const submitBtn = document.getElementById("regSubmitBtn");
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Event Unavailable";
+        }
       }
     } catch (err) {
       console.error("Failed to load booking summary:", err);
@@ -1712,6 +1742,9 @@ function hideFormAlert() {
 }
 
 function renderDigitalPass(payload, result) {
+  if (payload?.email) {
+    try { localStorage.setItem("eventnexus_my_email", String(payload.email).trim().toLowerCase()); } catch {}
+  }
   lastDigitalPass = {
     payload: { ...payload },
     result: { ...result },
@@ -1858,8 +1891,17 @@ async function initAdminPage() {
     const res = await adminFetch("/admin/me");
     const data = await res.json();
     if (data.authenticated) {
-      if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name);
-      unlockAdminConsole();
+      if (data.role === "participant") {
+        const errBox = document.getElementById("authError");
+        if (errBox) {
+          const who = data.email ? `${data.name || "Participant"} (${data.email})` : (data.name || "a Participant");
+          errBox.className = "form-alert show info";
+          errBox.innerHTML = `<span>You are currently signed in as Participant <strong>${escapeHtml(who)}</strong>. Sign in with an Organizer account below, or <a href="my-events.html" style="text-decoration:underline; font-weight:600;">open My Events</a>.</span>`;
+        }
+      } else {
+        if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name);
+        unlockAdminConsole();
+      }
     }
   } catch {
     // Wait for sign-in
@@ -1895,7 +1937,7 @@ function initAdminAuth() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ email: emailVal, password: passInput.value, remember_me: rememberMe })
+          body: JSON.stringify({ email: emailVal, password: passInput.value, remember_me: rememberMe, account_type: "organizer" })
         });
         const result = await res.json();
 
@@ -3652,13 +3694,13 @@ function bindCertificateManager() {
     }
   });
 
-  // Copy direct participant certificate download link
+  // Copy direct participant My Events & certificate download link
   document.getElementById("copyParticipantCertLinkBtn")?.addEventListener("click", async () => {
     const baseOrigin = (window.EVENTNEXUS_PUBLIC_ORIGIN || window.location.origin).replace(/\/$/, "");
-    const shareUrl = `${baseOrigin}/index.html?openPass=1`;
+    const shareUrl = `${baseOrigin}/my-events.html`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast("Link copied", "Share this link so participants go straight to Find My Pass to download their certificate.", "success");
+      showToast("Link copied", "Share this link so participants can open My Events with their email and download their certificate.", "success");
     } catch {
       showToast("Participant download link", shareUrl, "info");
     }
@@ -3737,15 +3779,30 @@ function renderAuditLogs() {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:32px; color:var(--text-muted);">No activity recorded yet.</td></tr>`;
     return;
   }
+  const formatActionBadge = (raw) => {
+    const code = String(raw || "").toUpperCase();
+    const label = code
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase()) || "Activity";
+    const tone = /(DELETED|LOCKED|REVOKED|REJECTED)/.test(code)
+      ? "badge-danger"
+      : /(FAILED|CANCELED|CANCEL|HIDDEN|PROOF|RESET|UNCHECK)/.test(code)
+      ? "badge-warning"
+      : /(LOGIN|CREATED|VERIFIED|RELEASED|CHECK|PAID|PROMOTED|ACCEPTED)/.test(code)
+      ? "badge-success"
+      : "badge-accent";
+    return `<span class="badge ${tone}" style="font-size:11px;">${escapeHtml(label)}</span>`;
+  };
   tbody.innerHTML = adminState.auditLogs
     .map(
       (l) => `
       <tr>
         <td class="mono" style="font-size:12px; color:var(--text-muted);">${formatDateTime(l.created_at)}</td>
-        <td><span class="badge badge-accent mono" style="font-size:11px;">${escapeHtml(l.action)}</span></td>
-        <td class="mono" style="font-size:12px;">${escapeHtml(l.entity_type)}${l.entity_id ? ` #${escapeHtml(l.entity_id)}` : ""}</td>
+        <td>${formatActionBadge(l.action)}</td>
+        <td style="font-size:12.5px; color:var(--text-secondary);">${escapeHtml(String(l.entity_type || "").replaceAll("_", " "))}${l.entity_id ? ` #${escapeHtml(l.entity_id)}` : ""}</td>
         <td style="font-size:13px;">${escapeHtml(l.details || "—")}</td>
-        <td style="font-size:12.5px; color:var(--text-secondary);">${escapeHtml(l.actor)}</td>
+        <td style="font-size:12.5px; color:var(--text-secondary);">${escapeHtml(l.actor || "System")}</td>
       </tr>
     `
     )

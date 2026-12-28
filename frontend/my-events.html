@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="View all your registered events on EventNexus using just your email — access QR entry passes, UPI payment verification, participant ID cards, and certificates.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <script>try{const t=localStorage.getItem("eventnexus_theme")||localStorage.getItem("eventra_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch{}</script>
+  <title>My Registered Events — EventNexus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body data-page="my-events">
+
+  <!-- ================= TOP NAVIGATION ================= -->
+  <header class="top-nav">
+    <div class="container top-nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html" class="nav-link">Discover</a>
+        <a href="my-events.html" class="nav-link active">My Events</a>
+        <a href="index.html#events-directory" class="nav-link">Browse Events</a>
+        <a href="index.html#faq" class="nav-link">FAQ</a>
+        <a href="index.html#support" class="nav-link">Support</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="index.html#events-directory" class="btn btn-secondary btn-sm">Explore Events</a>
+        <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme" aria-label="Toggle theme"></button>
+        <button type="button" class="btn-icon mobile-nav-trigger" id="mobilePublicMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" x2="20" y1="6" y2="6"></line>
+            <line x1="4" x2="20" y1="12" y2="12"></line>
+            <line x1="4" x2="20" y1="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-nav-drawer" id="mobilePublicNav" aria-label="Mobile navigation">
+    <a href="index.html">Discover</a>
+    <a href="my-events.html">My Registered Events</a>
+    <a href="index.html#events-directory">Upcoming Events</a>
+    <a href="index.html#faq">FAQ</a>
+    <a href="index.html#support">Help &amp; Support</a>
+    <a href="login.html">Sign In / Create Account</a>
+  </nav>
+
+  <!-- ================= MAIN PARTICIPANT PORTAL ================= -->
+  <main class="my-events-page">
+    <section class="my-events-hero">
+      <div class="container">
+        <div class="my-events-hero-inner">
+          <span class="section-kicker">PARTICIPANT PORTAL</span>
+          <h1>My Registered Events</h1>
+          <p class="my-events-subtitle">
+            No need to remember any pass code — just enter the email address you registered with to see all your passes, entry QR codes, UPI payment status, ID cards, and certificates.
+          </p>
+
+          <form id="myEventsLookupForm" class="my-events-search-bar" novalidate>
+            <div class="my-events-input-wrap">
+              <svg class="my-events-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+              <input type="text" id="myEventsInput" class="input-control" placeholder="Enter your registered email (e.g. you@university.edu)" autocomplete="email" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" id="myEventsSubmitBtn">View My Events</button>
+          </form>
+
+          <div id="myEventsIdentityBar" class="my-events-identity-bar" hidden>
+            <div class="my-events-identity-text">
+              <span class="badge badge-success">Active</span>
+              <span>Showing registered events for <strong id="myEventsActiveLabel">—</strong></span>
+            </div>
+            <div class="my-events-identity-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="myEventsRefreshBtn">Refresh</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="myEventsSwitchBtn">Switch Email</button>
+            </div>
+          </div>
+
+          <div id="myEventsStatusMsg" class="form-alert" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="my-events-content">
+      <div class="container">
+
+        <!-- KPI STRIP -->
+        <div id="myEventsKpis" class="my-events-kpis" hidden>
+          <article class="my-events-kpi">
+            <span>Total Registered</span>
+            <strong id="kpiTotalEvents">0</strong>
+            <small>All event passes</small>
+          </article>
+          <article class="my-events-kpi">
+            <span>Upcoming</span>
+            <strong id="kpiUpcomingEvents">0</strong>
+            <small>Scheduled ahead</small>
+          </article>
+          <article class="my-events-kpi" id="kpiPaymentCard">
+            <span>Payment Action</span>
+            <strong id="kpiPendingPayments">0</strong>
+            <small>Awaiting payment or approval</small>
+          </article>
+          <article class="my-events-kpi" id="kpiCertCard">
+            <span>Certificates Ready</span>
+            <strong id="kpiCertsReady">0</strong>
+            <small>Available to download</small>
+          </article>
+        </div>
+
+        <!-- UNVERIFIED PAYMENT ALERT BANNER -->
+        <div id="myEventsPaymentNotice" class="my-events-global-reminder" hidden></div>
+
+        <!-- FILTER BAR -->
+        <div id="myEventsToolbar" class="my-events-toolbar" hidden>
+          <div class="my-events-filter-pills" role="tablist" aria-label="Filter registered events">
+            <button type="button" class="filter-pill active" data-filter="all">All <span class="pill-count" id="countAll">0</span></button>
+            <button type="button" class="filter-pill" data-filter="upcoming">Upcoming <span class="pill-count" id="countUpcoming">0</span></button>
+            <button type="button" class="filter-pill" data-filter="past">Past <span class="pill-count" id="countPast">0</span></button>
+            <button type="button" class="filter-pill" data-filter="payment">Payment Pending <span class="pill-count" id="countPayment">0</span></button>
+            <button type="button" class="filter-pill" data-filter="certificates">Certificates Ready <span class="pill-count" id="countCerts">0</span></button>
+          </div>
+          <div class="my-events-local-search">
+            <input type="search" id="myEventsFilterSearch" class="input-control" placeholder="Search your events by title, venue, or organizer…">
+          </div>
+        </div>
+
+        <!-- RESULTS LIST -->
+        <div id="myEventsList" class="my-events-grid">
+          <div class="my-events-empty-state" id="myEventsInitialPrompt">
+            <div class="my-events-empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+                <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+              </svg>
+            </div>
+            <h2>Find all your event passes in one place</h2>
+            <p>Enter the email address you used during registration above. We'll remember it on this device so your passes open automatically next time.</p>
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:16px;">
+              <a href="login.html?role=participant&amp;next=my-events.html" class="btn btn-primary">Sign In as Participant</a>
+              <a href="index.html#events-directory" class="btn btn-secondary">Explore Upcoming Events</a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer saas-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col footer-brand-col">
+          <a href="index.html" class="brand brand-footer-lockup" style="margin-bottom:10px;">
+            <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
+          </a>
+          <p class="footer-description">Discover. Register. Experience. All your campus and community event passes in one place.</p>
+          <div class="footer-socials" aria-label="Ascent Circle social links">
+            <a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer" aria-label="Ascent Circle on LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v10M5 5v.01M9 19v-5.5a3.5 3.5 0 0 1 7 0V19M9 10v9m7 0v-5.5"/></svg></a>
+            <a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer" aria-label="Ascent Circle on Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.7" r=".7" class="icon-fill"/></svg></a>
+            <a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer" aria-label="Join the WhatsApp community" title="WhatsApp community"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 11.7a8.2 8.2 0 0 1-12.1 7.2L3 20l1.2-4.8a8.2 8.2 0 1 1 16-3.5Z"/><path d="M8.7 8.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.4-.1.6l-.5.6c-.2.2-.2.4-.1.6.5.9 1.2 1.6 2.1 2 .2.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.5.7c.2.1.4.2.4.4 0 .3-.2 1.2-.8 1.7-.5.5-1.2.7-2 .6-1.1-.1-2.4-.7-3.9-2.1-1.2-1.1-2-2.4-2.2-3.4-.2-.9.1-1.6.5-2.1Z"/></svg></a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h4>Explore</h4>
+          <div class="footer-link-list">
+            <a href="index.html#events-directory">Discover events</a>
+            <a href="my-events.html">My registered events</a>
+            <a href="index.html#gallery">Event photos</a>
+            <a href="admin.html">Organizer console</a>
+            <a href="login.html?role=organizer&amp;mode=signup">Create a free workspace</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h4>Policies &amp; Help</h4>
+          <div class="footer-link-list">
+            <a href="privacy.html">Privacy policy</a>
+            <a href="terms.html">Terms of service</a>
+            <a href="terms.html#community-guidelines">Community guidelines</a>
+            <a href="index.html#faq">Frequently asked questions</a>
+            <a href="index.html#support">Help &amp; support</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h4>Contact</h4>
+          <div class="footer-contact-list">
+            <a href="mailto:ascentcircle.official@gmail.com"><span class="footer-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span><span>ascentcircle.official@gmail.com</span></a>
+            <a href="tel:+918708083952"><span class="footer-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span>+91 8708083952</span></a>
+            <a href="https://chat.whatsapp.com/J418QS1U5nHAwemLw2TWXs" target="_blank" rel="noopener noreferrer"><span class="footer-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.2 11.7a8.2 8.2 0 0 1-12.1 7.2L3 20l1.2-4.8a8.2 8.2 0 1 1 16-3.5Z"/><path d="M8.7 8.2c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.4-.1.6l-.5.6c-.2.2-.2.4-.1.6.5.9 1.2 1.6 2.1 2 .2.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.5.7c.2.1.4.2.4.4 0 .3-.2 1.2-.8 1.7-.5.5-1.2.7-2 .6-1.1-.1-2.4-.7-3.9-2.1-1.2-1.1-2-2.4-2.2-3.4-.2-.9.1-1.6.5-2.1Z"/></svg></span><span>Join the WhatsApp community</span></a>
+            <a href="https://www.linkedin.com/company/the-ascent-circle" target="_blank" rel="noopener noreferrer"><span class="footer-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg></span><span>Ascent Circle on LinkedIn</span></a>
+            <a href="https://www.instagram.com/ascent_circle" target="_blank" rel="noopener noreferrer"><span class="footer-contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.7" r=".9" class="icon-fill"/></svg></span><span>@ascent_circle</span></a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 <strong>EventNexus</strong>. All rights reserved.</span>
+        <span>Powered by <strong>Ascent Circle</strong></span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="js/qr.js"></script>
+  <script src="js/my-events.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/transitions3d.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Sign in or create your EventNexus account as a Participant or an Event Organizer. Powered by Ascent Circle.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <script>try{const t=localStorage.getItem("eventnexus_theme")||localStorage.getItem("eventra_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch{}</script>
+  <title>Sign In — EventNexus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body class="role-login-body" data-page="login">
+
+  <header class="top-nav">
+    <div class="container top-nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-lockup"><img src="eventnexus-logo-light.png" class="brand-img-light" alt="EventNexus. Discover. Register. Experience."><img src="eventnexus-logo.png" class="brand-img-dark" alt="EventNexus. Discover. Register. Experience."></span>
+      </a>
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-ghost btn-sm">&larr; Back to Portal</a>
+        <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme" aria-label="Toggle theme"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="role-login-main">
+    <div class="container">
+      <div class="role-login-shell">
+
+        <!-- ALREADY SIGNED IN BANNER -->
+        <div id="alreadySignedInBanner" class="role-session-banner" hidden>
+          <div>
+            <strong id="alreadySignedInTitle">You're already signed in</strong>
+            <p id="alreadySignedInDesc">Continue to your dashboard or sign out to switch accounts.</p>
+          </div>
+          <div class="role-session-actions">
+            <a id="alreadySignedInDashBtn" href="my-events.html" class="btn btn-primary btn-sm">Go to Dashboard</a>
+            <button type="button" id="alreadySignedInLogoutBtn" class="btn btn-secondary btn-sm">Sign Out</button>
+          </div>
+        </div>
+
+        <!-- HEADER & ROLE CHOOSER -->
+        <div class="role-login-intro">
+          <span class="section-kicker">WELCOME TO EVENTNEXUS</span>
+          <h1 id="loginPageHeading">How would you like to continue?</h1>
+          <p id="loginPageSub">Choose whether you're joining events as a participant or hosting events as an organizer.</p>
+        </div>
+
+        <div class="role-chooser-grid" role="radiogroup" aria-label="Choose account type">
+          <button type="button" class="role-choice-card" id="chooseParticipantBtn" data-role-choice="participant" aria-pressed="false">
+            <div class="role-choice-icon participant">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+                <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+              </svg>
+            </div>
+            <div class="role-choice-copy">
+              <div class="role-choice-top">
+                <strong>I'm a Participant</strong>
+                <span class="badge badge-accent">Attendee</span>
+              </div>
+              <p>View all your registered events, show QR entry passes, verify UPI payments, and download certificates.</p>
+            </div>
+            <span class="role-choice-check" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="role-choice-card" id="chooseOrganizerBtn" data-role-choice="organizer" aria-pressed="false">
+            <div class="role-choice-icon organizer">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <path d="m9 16 2 2 4-4"></path>
+              </svg>
+            </div>
+            <div class="role-choice-copy">
+              <div class="role-choice-top">
+                <strong>I'm an Organizer</strong>
+                <span class="badge badge-success">Host Events</span>
+              </div>
+              <p>Launch your workspace, publish events, approve UPI payments, scan check-in QR codes, and issue certificates.</p>
+            </div>
+            <span class="role-choice-check" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <!-- DYNAMIC ROLE AUTH CARD -->
+        <section id="roleAuthCard" class="role-auth-card" hidden>
+          <div class="role-auth-head">
+            <div>
+              <span class="role-active-pill" id="activeRolePill">Participant Account</span>
+              <h2 id="roleFormTitle">Sign in as a Participant</h2>
+              <p id="roleFormSubtitle">Access your registered events, passes, and certificates in one place.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="switchRoleQuickBtn">Switch to Organizer &rarr;</button>
+          </div>
+
+          <div class="auth-tabs" id="roleAuthTabs">
+            <button type="button" class="auth-tab-btn active" data-auth-mode="login">Sign In</button>
+            <button type="button" class="auth-tab-btn" data-auth-mode="signup">Create Account</button>
+          </div>
+
+          <!-- ========== PARTICIPANT: SIGN IN ========== -->
+          <form id="participantLoginForm" class="role-auth-panel" data-panel="participant-login">
+            <div class="form-group" style="margin-bottom:12px;">
+              <label class="form-label" for="partLoginEmail">Email address <span class="req">*</span></label>
+              <input type="email" id="partLoginEmail" class="input-control" placeholder="you@university.edu" autocomplete="email" required>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" for="partLoginPass">Password <span class="req">*</span></label>
+              <div class="password-wrap">
+                <input type="password" id="partLoginPass" class="input-control" placeholder="Enter your password" autocomplete="current-password" required>
+                <button type="button" class="password-toggle" data-toggle-pw="partLoginPass" aria-label="Show or hide password">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="auth-row-between">
+              <label class="auth-check"><input type="checkbox" id="partLoginRemember" checked> Keep me signed in</label>
+              <a href="my-events.html" class="auth-link-btn" style="text-decoration:none;">Quick check with email only &rarr;</a>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-full" id="partLoginSubmitBtn">Sign In to My Events</button>
+            <div id="partLoginMsg" class="form-alert" role="alert"></div>
+          </form>
+
+          <!-- ========== PARTICIPANT: CREATE ACCOUNT ========== -->
+          <form id="participantSignupForm" class="role-auth-panel" data-panel="participant-signup" hidden>
+            <div class="role-form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="partSignupName">Full Name <span class="req">*</span></label>
+                <input type="text" id="partSignupName" class="input-control" placeholder="Aarav Sharma" autocomplete="name" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="partSignupEmail">Email address <span class="req">*</span></label>
+                <input type="email" id="partSignupEmail" class="input-control" placeholder="you@university.edu" autocomplete="email" required>
+              </div>
+            </div>
+            <div class="role-form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="partSignupType">I am a</label>
+                <select id="partSignupType" class="select-control">
+                  <option value="student">Student</option>
+                  <option value="professional">Working Professional</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="partSignupCollege">College / Organization</label>
+                <input type="text" id="partSignupCollege" class="input-control" placeholder="e.g. Chandigarh University" autocomplete="organization">
+              </div>
+            </div>
+            <div class="role-form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="partSignupPhone">Phone (optional)</label>
+                <input type="tel" id="partSignupPhone" class="input-control" placeholder="+91 98765 43210" autocomplete="tel">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="partSignupUid">Student / Employee ID (optional)</label>
+                <input type="text" id="partSignupUid" class="input-control" placeholder="e.g. 24BCY70246">
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" for="partSignupPass">Password <span class="req">*</span></label>
+              <div class="password-wrap">
+                <input type="password" id="partSignupPass" class="input-control" placeholder="At least 8 characters" minlength="8" maxlength="256" autocomplete="new-password" required>
+                <button type="button" class="password-toggle" data-toggle-pw="partSignupPass" aria-label="Show or hide password">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <div class="pw-strength">
+                <div class="pw-strength-bar"><div class="pw-strength-fill" id="partStrengthFill"></div></div>
+                <span class="pw-strength-label" id="partStrengthLabel"></span>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:14px;">
+              <label class="form-label" for="partSignupConfirm">Confirm Password <span class="req">*</span></label>
+              <input type="password" id="partSignupConfirm" class="input-control" minlength="8" maxlength="256" autocomplete="new-password" required>
+            </div>
+            <div class="form-hint" style="display:block; margin-bottom:14px;">Already registered for an event with this email? All your previous passes will link to this account automatically.</div>
+            <button type="submit" class="btn btn-primary btn-lg btn-full" id="partSignupSubmitBtn">Create Participant Account</button>
+            <div id="partSignupMsg" class="form-alert" role="alert"></div>
+          </form>
+
+          <!-- ========== ORGANIZER: SIGN IN ========== -->
+          <form id="orgLoginForm" class="role-auth-panel" data-panel="organizer-login" hidden>
+            <div class="form-group" style="margin-bottom:12px;">
+              <label class="form-label" for="orgLoginEmail">Organizer Email <span class="req">*</span></label>
+              <input type="email" id="orgLoginEmail" class="input-control" placeholder="you@organization.edu" autocomplete="username" required>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" for="orgLoginPass">Password <span class="req">*</span></label>
+              <div class="password-wrap">
+                <input type="password" id="orgLoginPass" class="input-control" placeholder="Enter your password" autocomplete="current-password" required>
+                <button type="button" class="password-toggle" data-toggle-pw="orgLoginPass" aria-label="Show or hide password">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="auth-row-between">
+              <label class="auth-check"><input type="checkbox" id="orgLoginRemember" checked> Keep me signed in</label>
+              <button type="button" class="auth-link-btn" id="orgGotoForgotBtn">Forgot password?</button>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-full" id="orgLoginSubmitBtn">Sign In to Organizer Console</button>
+            <div id="orgLoginMsg" class="form-alert" role="alert"></div>
+          </form>
+
+          <!-- ========== ORGANIZER: CREATE WORKSPACE ========== -->
+          <form id="orgSignupForm" class="role-auth-panel" data-panel="organizer-signup" hidden>
+            <div class="role-form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="orgSignupName">Full Name <span class="req">*</span></label>
+                <input type="text" id="orgSignupName" class="input-control" placeholder="Aarav Sharma" autocomplete="name" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="orgSignupEmail">Organizer Email <span class="req">*</span></label>
+                <input type="email" id="orgSignupEmail" class="input-control" placeholder="you@university.edu" autocomplete="email" required>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:12px;">
+              <label class="form-label" for="orgSignupWorkspace">Workspace / Club Name <span class="req">*</span></label>
+              <input type="text" id="orgSignupWorkspace" class="input-control" placeholder="e.g. Northbridge Robotics Club" minlength="2" maxlength="120" autocomplete="organization" required>
+              <span class="form-hint" style="display:block; margin-top:4px;">Your events, team members, attendees, and branded portal stay in this workspace.</span>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label class="form-label" for="orgSignupPass">Password <span class="req">*</span></label>
+              <div class="password-wrap">
+                <input type="password" id="orgSignupPass" class="input-control" placeholder="At least 12 characters" minlength="12" maxlength="256" autocomplete="new-password" required>
+                <button type="button" class="password-toggle" data-toggle-pw="orgSignupPass" aria-label="Show or hide password">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <div class="pw-strength">
+                <div class="pw-strength-bar"><div class="pw-strength-fill" id="orgStrengthFill"></div></div>
+                <span class="pw-strength-label" id="orgStrengthLabel"></span>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:14px;">
+              <label class="form-label" for="orgSignupConfirm">Confirm Password <span class="req">*</span></label>
+              <input type="password" id="orgSignupConfirm" class="input-control" minlength="12" maxlength="256" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-full" id="orgSignupSubmitBtn">Create Free Organizer Workspace</button>
+            <div id="orgSignupMsg" class="form-alert" role="alert"></div>
+          </form>
+
+          <!-- ========== ORGANIZER: FORGOT PASSWORD ========== -->
+          <div id="orgForgotPanel" class="role-auth-panel" data-panel="organizer-forgot" hidden>
+            <form id="orgForgotStep1">
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="orgForgotEmail">Registered Organizer Email <span class="req">*</span></label>
+                <input type="email" id="orgForgotEmail" class="input-control" placeholder="you@university.edu" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full" id="orgForgotSendBtn">Send 6-Digit Reset Code</button>
+            </form>
+
+            <div id="orgForgotDevBox" style="display:none;" class="dev-code-banner">
+              <div>
+                <div style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Verification Code</div>
+                <div class="dev-code-pill" id="orgForgotDevCode">------</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="orgForgotAutofillBtn">Auto-fill</button>
+            </div>
+
+            <form id="orgForgotStep2" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+              <div class="form-group" style="margin-bottom:10px;">
+                <label class="form-label" for="orgResetCode">6-Digit Verification Code <span class="req">*</span></label>
+                <input type="text" id="orgResetCode" class="input-control mono" placeholder="123456" maxlength="6" pattern="[0-9]{6}" required>
+              </div>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="orgResetNewPass">New Password <span class="req">*</span></label>
+                <input type="password" id="orgResetNewPass" class="input-control" placeholder="At least 12 characters" minlength="12" maxlength="256" autocomplete="new-password" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full" id="orgResetSubmitBtn">Update Password</button>
+            </form>
+
+            <div id="orgForgotMsg" class="form-alert" role="status"></div>
+            <div style="margin-top:14px; text-align:center;">
+              <button type="button" class="auth-link-btn" id="orgBackToLoginBtn">&larr; Back to Organizer Sign In</button>
+            </div>
+          </div>
+        </section>
+
+        <footer class="role-login-footer">
+          <span>EventNexus &bull; Powered by <strong>Ascent Circle</strong></span>
+          <nav aria-label="Footer links">
+            <a href="my-events.html">My Registered Events</a>
+            <a href="platform-admin.html">Site Owner Sign In</a>
+            <a href="privacy.html">Privacy</a>
+            <a href="terms.html">Terms</a>
+          </nav>
+        </footer>
+
+      </div>
+    </div>
+  </main>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="js/login.js"></script>
+  <script src="js/transitions3d.js"></script>
+</body>
+
+</html>

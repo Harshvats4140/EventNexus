@@ -31,6 +31,7 @@
       </div>
 
       <div class="nav-actions">
+        <a href="my-events.html" class="nav-link" style="display:inline-flex;">My Events</a>
         <a href="index.html#gallery" class="nav-link" style="display:inline-flex;">Photos</a>
         <a href="index.html#faq" class="nav-link" style="display:inline-flex;">FAQ</a>
         <a href="index.html#support" class="nav-link" style="display:inline-flex;">Support</a>
@@ -383,7 +384,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary btn-sm" data-close-modal="posterModal">Close</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print Flyer</button>
+        <button type="button" class="btn btn-primary btn-sm" id="printEventFlyerBtn">Print Flyer</button>
       </div>
     </div>
   </div>
@@ -407,10 +408,10 @@
           <h4>Explore</h4>
           <div class="footer-link-list">
             <a href="index.html#events-directory">Discover events</a>
-            <a href="index.html#events-directory">Event directory</a>
+            <a href="my-events.html">My registered events</a>
             <a href="index.html#gallery">Event photos</a>
             <a href="admin.html">Organizer console</a>
-            <a href="admin.html?signup=1">Create a free workspace</a>
+            <a href="login.html?role=organizer&amp;mode=signup">Create a free workspace</a>
           </div>
         </div>
         <div class="footer-col">

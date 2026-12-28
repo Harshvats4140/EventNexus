@@ -349,7 +349,7 @@ function isSecureRequest(req) {
 
 function normalizeRole(role) {
   if (role === "admin" || role === "super_admin") return "super_admin";
-  if (role === "organizer" || role === "volunteer") return role;
+  if (role === "organizer" || role === "volunteer" || role === "participant") return role;
   return "";
 }
 
@@ -658,12 +658,93 @@ async function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
     name: payload.name,
     email: payload.email || null,
     staff_id: payload.staff_id || null,
+    user_id: payload.user_id || null,
     club_id: payload.club_id || null,
     workspace_slug: payload.workspace_slug || null
   });
 }
 
+async function handleParticipantLogin(req, res) {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  const rememberMe = req.body?.remember_me === true;
+
+  if (!email || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address and password." });
+  }
+  if (!password || password.length > 256) {
+    return res.status(400).json({ success: false, error: "Password is required." });
+  }
+
+  const lockKey = `${req.ip}|participant|${email}`;
+  const lockState = checkLoginLockout(lockKey);
+  if (lockState.locked) {
+    const waitText = lockState.mins === 1 ? "1 minute" : `${lockState.mins} minutes`;
+    return res.status(429).json({
+      success: false,
+      error: `Too many tries. Please try again in ${waitText}.`
+    });
+  }
+
+  try {
+    const [rows] = await db.query(
+      "SELECT user_id, name, email, password_hash, auth_version, uid, college, phone, user_type FROM users WHERE LOWER(email) = ? LIMIT 1",
+      [email]
+    );
+    const participant = rows[0];
+    if (participant && participant.password_hash) {
+      if (!verifyStaffPassword(password, participant.password_hash)) {
+        recordLoginFailure(lockKey, email);
+        logAudit("LOGIN_FAILED", "security", null, `Failed participant sign-in for ${email} from ${req.ip}`, email);
+        return res.status(401).json({
+          success: false,
+          error: "The email or password is incorrect. Please check both and try again."
+        });
+      }
+      LOGIN_FAILURES.delete(lockKey);
+      logAudit("PARTICIPANT_LOGIN", "session", participant.user_id, `${participant.name} signed in as participant`, participant.email);
+      return await issueAuthResponse(req, res, {
+        role: "participant",
+        user_id: participant.user_id,
+        name: participant.name,
+        email: participant.email,
+        auth_version: Number(participant.auth_version || 1)
+      }, rememberMe);
+    }
+
+    if (participant && !participant.password_hash) {
+      return res.status(401).json({
+        success: false,
+        needs_signup: true,
+        error: "We found your past event registrations under this email, but you haven't set a password yet. Switch to Create Account to activate your Participant Account."
+      });
+    }
+
+    // Check if this email actually belongs to an organizer/admin account
+    const [staffRows] = await db.query("SELECT staff_id FROM staff_users WHERE LOWER(email) = ? AND active = 1 LIMIT 1", [email]);
+    if (staffRows.length > 0 || email === ADMIN_EMAIL) {
+      return res.status(403).json({
+        success: false,
+        wrong_portal: "organizer",
+        error: "This email belongs to an Organizer account. Switch to 'I'm an Organizer' to sign in."
+      });
+    }
+
+    recordLoginFailure(lockKey, email);
+    return res.status(401).json({
+      success: false,
+      error: "No participant account was found for that email. Create a free Participant Account to get started."
+    });
+  } catch (err) {
+    console.error("Participant login error:", err);
+    return res.status(500).json({ success: false, error: "We couldn't sign you in right now. Please try again." });
+  }
+}
+
 async function handleLogin(req, res) {
+  if (req.body?.account_type === "participant") {
+    return handleParticipantLogin(req, res);
+  }
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   const rememberMe = req.body?.remember_me === true;
@@ -709,6 +790,19 @@ async function handleLogin(req, res) {
           club_id: null
         };
       }
+    } else if (rows.length === 0) {
+      // Helpful cross-role guidance if they actually have a Participant account
+      const [userRows] = await db.query(
+        "SELECT user_id FROM users WHERE LOWER(email) = ? AND password_hash IS NOT NULL LIMIT 1",
+        [email]
+      );
+      if (userRows.length > 0) {
+        return res.status(403).json({
+          success: false,
+          wrong_portal: "participant",
+          error: "This email belongs to a Participant account. Switch to 'I'm a Participant' to sign in, or create a new Organizer workspace."
+        });
+      }
     }
   } catch {
     return res.status(500).json({ success: false, error: "We couldn't sign you in right now. Please try again." });
@@ -734,6 +828,79 @@ async function handleLogin(req, res) {
 
 app.post("/api/admin/login", loginLimiter, noStore, handleLogin);
 app.post("/api/auth/login", loginLimiter, noStore, handleLogin);
+app.post("/api/participant/login", loginLimiter, noStore, handleParticipantLogin);
+
+app.post("/api/participant/signup", loginLimiter, noStore, async (req, res) => {
+  const name = String(req.body?.name || "").trim().slice(0, 100);
+  const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 100);
+  const password = String(req.body?.password || "");
+  const phone = String(req.body?.phone || "").trim().slice(0, 20) || null;
+  const college = String(req.body?.college || "").trim().slice(0, 100) || null;
+  const uid = String(req.body?.uid || "").trim().slice(0, 50) || null;
+  const userType = req.body?.user_type === "professional" ? "professional" : "student";
+  const rememberMe = req.body?.remember_me !== false;
+
+  if (name.length < 2) {
+    return res.status(400).json({ success: false, error: "Please enter your full name (at least 2 characters)." });
+  }
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address." });
+  }
+  if (password.length < 8 || password.length > 256) {
+    return res.status(400).json({ success: false, error: "Please choose a password with at least 8 characters." });
+  }
+
+  try {
+    const [existing] = await db.query(
+      "SELECT user_id, password_hash, auth_version FROM users WHERE LOWER(email) = ? LIMIT 1",
+      [email]
+    );
+    const pwHash = hashStaffPassword(password);
+    let userId;
+    let authVersion = 1;
+
+    if (existing.length > 0) {
+      if (existing[0].password_hash) {
+        return res.status(409).json({
+          success: false,
+          error: "A Participant account with this email already exists. Sign in instead."
+        });
+      }
+      // Seamlessly claim prior guest registration profile so all existing passes appear immediately
+      userId = existing[0].user_id;
+      authVersion = Number(existing[0].auth_version || 1);
+      await db.query(
+        `UPDATE users
+         SET name = ?, password_hash = ?, uid = COALESCE(?, uid), college = COALESCE(?, college),
+             phone = COALESCE(?, phone), user_type = ?
+         WHERE user_id = ?`,
+        [name, pwHash, uid, college, phone, userType, userId]
+      );
+    } else {
+      const [ins] = await db.query(
+        `INSERT INTO users (name, email, password_hash, auth_version, uid, college, phone, user_type)
+         VALUES (?, ?, ?, 1, ?, ?, ?, ?)`,
+        [name, email, pwHash, uid, college, phone, userType]
+      );
+      userId = ins.insertId;
+    }
+
+    logAudit("PARTICIPANT_SIGNUP", "user", userId, `${name} (${email}) created a participant account`, email);
+    return await issueAuthResponse(req, res, {
+      role: "participant",
+      user_id: userId,
+      name,
+      email,
+      auth_version: authVersion
+    }, rememberMe);
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ success: false, error: "An account with this email already exists. Sign in instead." });
+    }
+    console.error("Participant signup error:", err);
+    return res.status(500).json({ success: false, error: "We couldn't create your account right now. Please try again." });
+  }
+});
 
 app.post("/api/auth/signup", loginLimiter, noStore, async (req, res) => {
   const name = String(req.body?.name || "").trim().slice(0, 100);
@@ -840,7 +1007,7 @@ app.post("/api/auth/forgot-password", loginLimiter, async (req, res) => {
     const payload = { success: true, message: "If an active account exists for that email, reset instructions have been sent." };
     if (!IS_PROD && !emailed) {
       payload.dev_reset_code = code;
-      payload.message = "SMTP is not configured in development mode — use the dev verification code shown below.";
+      payload.message = "Use the 6-digit verification code shown below to reset your password.";
     }
     return res.json(payload);
   } catch (err) {
@@ -909,14 +1076,58 @@ app.post("/api/auth/reset-password", loginLimiter, async (req, res) => {
   }
 });
 
-app.post("/api/auth/change-password", requireStaff, async (req, res) => {
+app.post("/api/auth/change-password", noStore, async (req, res) => {
+  const session = verifySessionToken(extractAuthToken(req));
+  if (!session) {
+    return res.status(401).json({ success: false, error: "Please sign in to change your password." });
+  }
+  try {
+    if (Number(session.epoch || 1) < await getSessionEpoch()) {
+      return res.status(401).json({ success: false, error: "Your sign-in has expired. Please sign in again." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "Sign-in is unavailable right now. Please try again shortly." });
+  }
+
   const currentPassword = String(req.body?.current_password || "");
   const newPassword = String(req.body?.new_password || "");
 
-  if (!req.admin.staff_id) {
+  // Participant password change
+  if (session.user_id && normalizeRole(session.role) === "participant") {
+    if (!currentPassword || newPassword.length < 8 || newPassword.length > 256) {
+      return res.status(400).json({ success: false, error: "Enter your current password and a new password (at least 8 characters)." });
+    }
+    try {
+      const [rows] = await db.query(
+        "SELECT user_id, name, email, password_hash, auth_version FROM users WHERE user_id = ? LIMIT 1",
+        [session.user_id]
+      );
+      const participant = rows[0];
+      if (!participant || !participant.password_hash || !verifyStaffPassword(currentPassword, participant.password_hash)) {
+        return res.status(401).json({ success: false, error: "Current password is incorrect." });
+      }
+      const newHash = hashStaffPassword(newPassword);
+      const nextVersion = Number(participant.auth_version || 1) + 1;
+      await db.query("UPDATE users SET password_hash = ?, auth_version = ? WHERE user_id = ?", [newHash, nextVersion, participant.user_id]);
+      logAudit("PASSWORD_CHANGED", "user", participant.user_id, `${participant.email} updated participant password`, participant.email);
+      return await issueAuthResponse(req, res, {
+        role: "participant",
+        user_id: participant.user_id,
+        name: participant.name,
+        email: participant.email,
+        auth_version: nextVersion
+      }, Boolean(session.remember_me));
+    } catch (err) {
+      console.error("Participant change password error:", err);
+      return res.status(500).json({ success: false, error: "Could not change password." });
+    }
+  }
+
+  // Organizer / Staff password change
+  if (!session.staff_id) {
     return res.status(400).json({
       success: false,
-      error: "Master Super Admin password is managed via ADMIN_PASSWORD in server/.env."
+      error: "Site owner password is managed from the site configuration."
     });
   }
   if (!currentPassword || newPassword.length < 12 || newPassword.length > 256) {
@@ -924,25 +1135,26 @@ app.post("/api/auth/change-password", requireStaff, async (req, res) => {
   }
 
   try {
-    const [rows] = await db.query("SELECT password_hash FROM staff_users WHERE staff_id = ? LIMIT 1", [req.admin.staff_id]);
-    if (rows.length === 0 || !verifyStaffPassword(currentPassword, rows[0].password_hash)) {
+    const [rows] = await db.query("SELECT staff_id, name, email, role, club_id, password_hash, auth_version, active FROM staff_users WHERE staff_id = ? LIMIT 1", [session.staff_id]);
+    const staff = rows[0];
+    if (!staff || !staff.active || !verifyStaffPassword(currentPassword, staff.password_hash)) {
       return res.status(401).json({ success: false, error: "Current password is incorrect." });
     }
     const newHash = hashStaffPassword(newPassword);
     const [updated] = await db.query(
       "UPDATE staff_users SET password_hash = ?, auth_version = auth_version + 1 WHERE staff_id = ? AND auth_version = ?",
-      [newHash, req.admin.staff_id, Number(req.admin.auth_version || 1)]
+      [newHash, staff.staff_id, Number(session.auth_version || 1)]
     );
     if (!updated.affectedRows) return res.status(409).json({ success: false, error: "Your account changed during this request. Sign in again and retry." });
-    logAudit("PASSWORD_CHANGED", "staff", req.admin.staff_id, `${req.admin.email} updated account password`, req.admin.email);
+    logAudit("PASSWORD_CHANGED", "staff", staff.staff_id, `${staff.email} updated account password`, staff.email);
     return await issueAuthResponse(req, res, {
-      role: req.admin.role,
-      name: req.admin.name,
-      email: req.admin.email,
-      staff_id: req.admin.staff_id,
-      club_id: req.admin.club_id,
-      auth_version: Number(req.admin.auth_version || 1) + 1
-    }, Boolean(req.admin.remember_me));
+      role: normalizeRole(staff.role),
+      name: staff.name,
+      email: staff.email,
+      staff_id: staff.staff_id,
+      club_id: staff.club_id || null,
+      auth_version: Number(session.auth_version || 1) + 1
+    }, Boolean(session.remember_me));
   } catch (err) {
     console.error("Change password error:", err);
     return res.status(500).json({ success: false, error: "Could not change password." });
@@ -977,6 +1189,21 @@ async function handleAuthMe(req, res) {
     } catch {
       return res.status(503).json({ authenticated: false, error: "Sign-in is unavailable right now. Please try again shortly." });
     }
+  } else if (session?.user_id && role === "participant") {
+    try {
+      const [rows] = await db.query(
+        "SELECT user_id, name, email, uid, college, phone, user_type, auth_version FROM users WHERE user_id = ? AND password_hash IS NOT NULL LIMIT 1",
+        [session.user_id]
+      );
+      const participant = rows[0];
+      if (!participant || Number(session.auth_version || 1) !== Number(participant.auth_version || 1)) {
+        session = null;
+      } else {
+        session = { ...session, ...participant, role: "participant" };
+      }
+    } catch {
+      return res.status(503).json({ authenticated: false, error: "Sign-in is unavailable right now. Please try again shortly." });
+    }
   } else if (session && (role !== "super_admin" || String(session.email || "").toLowerCase() !== ADMIN_EMAIL)) {
     session = null;
   }
@@ -987,7 +1214,12 @@ async function handleAuthMe(req, res) {
     name: session?.name || null,
     email: session?.email || null,
     staff_id: session?.staff_id || null,
-    club_id: session?.club_id || null
+    user_id: session?.user_id || null,
+    club_id: session?.club_id || null,
+    uid: session?.uid || null,
+    college: session?.college || null,
+    phone: session?.phone || null,
+    user_type: session?.user_type || null
   });
 }
 
@@ -1453,13 +1685,40 @@ app.post("/api/register", registerLimiter, async (req, res) => {
 });
 
 // ===============================
-// PUBLIC: FIND MY PASSES & SELF-SERVICE CANCEL
+// PUBLIC: MY REGISTERED EVENTS & PASSES (BY EMAIL OR PASS CODE)
 // ===============================
-app.get("/api/my-passes", lookupLimiter, async (req, res) => {
+async function handleMyEventsLookup(req, res) {
+  let email = String(req.query.email || "").trim().toLowerCase();
   const code = String(req.query.code || "").trim().toUpperCase();
 
-  if (!PASS_CODE_RE.test(code)) {
-    return res.status(400).json({ error: "Enter a valid pass code." });
+  // If signed in and no explicit email/code was passed, load the signed-in user's events directly
+  if (!email && !code) {
+    const session = verifySessionToken(extractAuthToken(req));
+    if (session?.email && EMAIL_RE.test(String(session.email).toLowerCase())) {
+      email = String(session.email).toLowerCase();
+    }
+  }
+
+  let whereSql = "";
+  let params = [];
+  let queryType = "";
+
+  if (email) {
+    if (!EMAIL_RE.test(email) || email.length > 100) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+    whereSql = "LOWER(u.email) = ?";
+    params = [email];
+    queryType = "email";
+  } else if (code) {
+    if (!PASS_CODE_RE.test(code)) {
+      return res.status(400).json({ error: "Please enter a valid email address or pass code." });
+    }
+    whereSql = "r.pass_code = ?";
+    params = [code];
+    queryType = "code";
+  } else {
+    return res.status(400).json({ error: "Please enter the email address you used to register." });
   }
 
   try {
@@ -1469,12 +1728,19 @@ app.get("/api/my-passes", lookupLimiter, async (req, res) => {
         r.pass_code,
         COALESCE(r.status, 'confirmed') AS status,
         r.checked_in,
+        r.checked_in_at,
         r.fee_amount,
+        r.promo_code,
+        r.discount_amount,
         r.payment_status,
         r.payment_method,
         r.payment_reference,
+        r.paid_at,
+        r.reg_date,
         t.name AS tier_name,
         u.name,
+        u.email,
+        u.college,
         e.event_id,
         e.event_name,
         e.event_date,
@@ -1483,20 +1749,35 @@ app.get("/api/my-passes", lookupLimiter, async (req, res) => {
         e.category,
         e.fee,
         e.description,
-        e.certificate_released
+        e.certificate_released,
+        c.name AS club_name,
+        c.slug AS club_slug
       FROM registrations r
       JOIN users u ON r.user_id = u.user_id
       JOIN events e ON r.event_id = e.event_id
       LEFT JOIN ticket_tiers t ON t.tier_id = r.tier_id
-      WHERE r.pass_code = ?
-      LIMIT 1
-    `, [code]);
-    res.json({ passes: rows, upi_id: UPI_PAYMENT_ID });
+      LEFT JOIN clubs c ON c.club_id = e.club_id
+      WHERE ${whereSql}
+      ORDER BY e.event_date DESC, r.reg_date DESC
+      LIMIT 100
+    `, params);
+    const participantName = rows.length ? rows[0].name : null;
+    const resolvedEmail = email || (rows.length ? rows[0].email : null);
+    res.json({
+      query_type: queryType,
+      email: resolvedEmail,
+      participant_name: participantName,
+      passes: rows,
+      upi_id: UPI_PAYMENT_ID
+    });
   } catch (err) {
-    console.error("Pass lookup error:", err);
-    res.status(500).json({ error: "Failed to look up passes." });
+    console.error("My events lookup error:", err);
+    res.status(500).json({ error: "We couldn't load your registered events right now. Please try again." });
   }
-});
+}
+
+app.get("/api/my-events", lookupLimiter, handleMyEventsLookup);
+app.get("/api/my-passes", lookupLimiter, handleMyEventsLookup);
 
 app.post("/api/my-passes/submit-payment", lookupLimiter, async (req, res) => {
   const passCode = String(req.body?.pass_code || "").trim().toUpperCase();
@@ -2929,9 +3210,12 @@ app.use("/api", createPlatformRouter({ db, requireRole, logAudit, apiCache, bump
 
 // Clean extensionless & multi-club workspace page routes
 app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/admin.html")));
+app.get("/login", (req, res) => res.sendFile(path.join(__dirname, "../frontend/login.html")));
+app.get("/signup", (req, res) => res.sendFile(path.join(__dirname, "../frontend/login.html")));
 app.get("/platform-admin", (req, res) => res.sendFile(path.join(__dirname, "../frontend/platform-admin.html")));
 app.get("/invite", (req, res) => res.sendFile(path.join(__dirname, "../frontend/invite.html")));
 app.get("/events", (req, res) => res.sendFile(path.join(__dirname, "../frontend/events.html")));
+app.get("/my-events", (req, res) => res.sendFile(path.join(__dirname, "../frontend/my-events.html")));
 app.get("/booking", (req, res) => res.sendFile(path.join(__dirname, "../frontend/booking.html")));
 app.get("/privacy", (req, res) => res.sendFile(path.join(__dirname, "../frontend/privacy.html")));
 app.get("/terms", (req, res) => res.sendFile(path.join(__dirname, "../frontend/terms.html")));

@@ -43,6 +43,8 @@ const requiredFiles = [
   "server/.env.example",
   "database/schema.sql",
   "frontend/index.html",
+  "frontend/login.html",
+  "frontend/my-events.html",
   "frontend/events.html",
   "frontend/booking.html",
   "frontend/admin.html",

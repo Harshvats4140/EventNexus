@@ -169,18 +169,26 @@ async function sendEventReminder({ attendee, event, registration, windowLabel = 
 
 async function sendPostEventFollowup({ attendee, event, registration, certUrl, reviewUrl }) {
   if (!isConfigured()) return false;
-  const subject = `Thank you for attending ${event.event_name} — Claim your certificate`;
+  const certificateReleased = Boolean(certUrl);
+  const subject = certificateReleased
+    ? `Thank you for attending ${event.event_name} — Claim your certificate`
+    : `Thank you for attending ${event.event_name}`;
   const text = [
     `Hello ${attendee.name},`,
     `Thank you for participating in ${event.event_name}!`,
-    `Download your Certificate of Participation: ${certUrl}`,
+    certificateReleased
+      ? `Download your Certificate of Participation: ${certUrl}`
+      : "The event organizer will make your certificate available after releasing it. Check Find My Pass on EventNexus later.",
     `Share a verified review: ${reviewUrl}`,
     `— EventNexus • Powered by Ascent Circle`
   ].join("\n");
+  const certificateLink = certificateReleased
+    ? `<a href="${escapeHtml(certUrl)}">Download your PDF certificate</a> &nbsp;|&nbsp; `
+    : "Your organizer will make your certificate available after releasing it. Check My Events on EventNexus with your registered email. ";
   const html = `
     <p>Hello ${escapeHtml(attendee.name)},</p>
     <p>Thank you for participating in <strong>${escapeHtml(event.event_name)}</strong>!</p>
-    <p><a href="${escapeHtml(certUrl)}">Download your PDF Certificate</a> &nbsp;|&nbsp; <a href="${escapeHtml(reviewUrl)}">Leave a Verified Review</a></p>
+    <p>${certificateLink}<a href="${escapeHtml(reviewUrl)}">Leave a Verified Review</a></p>
     <p style="color:#64748b;font-size:12px;">EventNexus • Powered by Ascent Circle</p>
   `;
   await transporter.sendMail({ from: emailFrom, to: attendee.email, subject, text, html });

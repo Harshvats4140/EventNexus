@@ -693,7 +693,7 @@
   window.applyStaffRoleUi = function (role, name) {
     const cleanRole = role || "super_admin";
     const qs = new URLSearchParams(window.location.search);
-    const platformTools = qs.get("platformTools") === "1" || Boolean(qs.get("manage")) || qs.get("create") === "1";
+    const platformTools = qs.get("platformTools") === "1" || Boolean(qs.get("manage")) || qs.get("create") === "1" || qs.get("action") === "create";
     if (cleanRole === "super_admin" && document.body.dataset.page === "admin" && !platformTools) {
       window.location.replace("platform-admin.html");
       return;

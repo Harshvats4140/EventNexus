@@ -20,6 +20,8 @@
   const PAGE_DEPTH = {
     "index.html": 0,
     "": 0,
+    "login.html": 1,
+    "my-events.html": 1,
     "events.html": 1,
     "privacy.html": 1,
     "terms.html": 1,
@@ -110,6 +112,12 @@
     }, 560);
   }
 
+  function normalizePathname(pathname) {
+    const p = String(pathname || "/").toLowerCase().replace(/\/+$/, "") || "/";
+    if (p === "/" || p === "/index.html" || p === "/discover") return "/index.html";
+    return p.endsWith(".html") ? p : `${p}.html`;
+  }
+
   function navigate3D(url, forcedDir) {
     if (!url || isNavigating) return;
 
@@ -127,11 +135,17 @@
       return;
     }
     if (
-      targetUrl.pathname === window.location.pathname &&
+      normalizePathname(targetUrl.pathname) === normalizePathname(window.location.pathname) &&
       targetUrl.search === window.location.search &&
       targetUrl.hash
     ) {
-      window.location.hash = targetUrl.hash;
+      const targetEl = document.getElementById(targetUrl.hash.slice(1));
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.history.replaceState(null, "", targetUrl.hash);
+      } else {
+        window.location.hash = targetUrl.hash;
+      }
       return;
     }
 
@@ -188,7 +202,17 @@
       }
       if (dest.origin !== window.location.origin) return;
       if (dest.pathname.startsWith("/api/")) return;
-      if (dest.pathname === window.location.pathname && dest.search === window.location.search) return;
+      if (normalizePathname(dest.pathname) === normalizePathname(window.location.pathname) && dest.search === window.location.search) {
+        if (dest.hash) {
+          const targetEl = document.getElementById(dest.hash.slice(1));
+          if (targetEl) {
+            e.preventDefault();
+            targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            window.history.replaceState(null, "", dest.hash);
+          }
+        }
+        return;
+      }
 
       e.preventDefault();
       navigate3D(dest.href);

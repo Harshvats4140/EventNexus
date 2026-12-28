@@ -70,9 +70,10 @@
   }
 
   function roleLabel(role) {
-    if (role === "super_admin") return "Admin";
+    if (role === "super_admin") return "Site Owner";
     if (role === "organizer") return "Organizer";
-    if (role === "volunteer") return "Scanner";
+    if (role === "volunteer") return "Event Staff";
+    if (role === "participant") return "Participant";
     return "Member";
   }
 
@@ -240,6 +241,15 @@
     ensureChangePasswordModal();
     setAlert("changePasswordMsg", "");
     document.getElementById("changePasswordForm")?.reset();
+    const isParticipant = window.eventNexusUser?.role === "participant";
+    const minLen = isParticipant ? 8 : 12;
+    const cpNew = document.getElementById("cpNew");
+    const cpConfirm = document.getElementById("cpConfirm");
+    if (cpNew) {
+      cpNew.minLength = minLen;
+      cpNew.placeholder = `At least ${minLen} characters`;
+    }
+    if (cpConfirm) cpConfirm.minLength = minLen;
     document.getElementById("changePasswordModal")?.classList.add("open");
   };
 
@@ -579,18 +589,19 @@
     });
   }
 
-  window.openPortalAuthModal = function (mode = "login") {
-    ensurePortalAuthModal();
-    const modal = document.getElementById("portalAuthModal");
-    if (modal?._switchMode) modal._switchMode(mode);
-    modal?.classList.add("open");
+  window.openPortalAuthModal = function (mode = "login", role = "") {
+    const params = new URLSearchParams();
+    if (mode === "signup") params.set("mode", "signup");
+    if (role === "participant" || role === "organizer") params.set("role", role);
+    const qs = params.toString();
+    goTo(`login.html${qs ? `?${qs}` : ""}`);
   };
 
   /* ==========================================================================
      TOP NAV ACCOUNT PILL & "MANAGE EVENT" BUTTONS ON PUBLIC PAGES
      ========================================================================== */
   function renderNavAccountState() {
-    if (document.body.dataset.page === "admin") return;
+    if (document.body.dataset.page === "admin" || document.body.dataset.page === "login") return;
     const navActions = document.querySelector(".top-nav .nav-actions");
     if (!navActions) return;
 
@@ -604,8 +615,58 @@
 
     const user = window.eventNexusUser;
     if (user && user.authenticated) {
+      const isParticipant = user.role === "participant";
+      const isSuperAdmin = user.role === "super_admin";
+      const isOrganizer = user.role === "organizer";
+      const isVolunteer = user.role === "volunteer";
+      const canChangePw = Boolean(user.staff_id || user.user_id);
+
+      const primaryCta = isParticipant
+        ? `<a href="my-events.html" class="btn btn-dark btn-sm" style="margin-right:6px;">My Events</a>`
+        : isSuperAdmin
+        ? `<a href="platform-admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">Platform Admin</a>`
+        : `<a href="admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">${isVolunteer ? "Check-In Console" : "Manage Events"}</a>`;
+
+      const menuItems = isParticipant
+        ? `
+          <button type="button" class="nav-account-item" id="navMyEventsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+            My Registered Events
+          </button>
+          <button type="button" class="nav-account-item" id="navExploreEventsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            Explore Events
+          </button>
+        `
+        : `
+          ${
+            isSuperAdmin
+              ? `<button type="button" class="nav-account-item" id="navPlatformAdminBtn">
+                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                   Platform Admin
+                 </button>`
+              : ""
+          }
+          <button type="button" class="nav-account-item" id="navManageEventsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+            ${isVolunteer ? "Check-In Console" : "Organizer Console"}
+          </button>
+          ${
+            isOrganizer
+              ? `<button type="button" class="nav-account-item" id="navCreateEventBtn">
+                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+                   Create New Event
+                 </button>`
+              : ""
+          }
+          <button type="button" class="nav-account-item" id="navMyEventsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
+            My Registered Events
+          </button>
+        `;
+
       slot.innerHTML = `
-        <a href="admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">Manage Events</a>
+        ${primaryCta}
         <button type="button" class="nav-account-btn" id="navAccountTrigger" aria-expanded="false">
           <span class="nav-account-avatar">${esc(initials(user.name))}</span>
           <span>${esc(user.name)}</span>
@@ -616,20 +677,9 @@
             <div style="font-size:13.5px; font-weight:700; color:var(--text-primary);">${esc(user.name)}</div>
             <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${esc(user.email || "EventNexus Account")} &bull; ${esc(roleLabel(user.role))}</div>
           </div>
-          <button type="button" class="nav-account-item" id="navManageEventsBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-            Manage Events
-          </button>
+          ${menuItems}
           ${
-            user.role !== "volunteer"
-              ? `<button type="button" class="nav-account-item" id="navCreateEventBtn">
-                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
-                   Create New Event
-                 </button>`
-              : ""
-          }
-          ${
-            user.staff_id
+            canChangePw
               ? `<button type="button" class="nav-account-item" id="navChangePwBtn">
                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                    Change Password
@@ -650,8 +700,11 @@
         const isOpen = menu.classList.toggle("open");
         trigger.setAttribute("aria-expanded", String(isOpen));
       });
-      document.getElementById("navManageEventsBtn")?.addEventListener("click", () => goTo("admin.html#events"));
+      document.getElementById("navPlatformAdminBtn")?.addEventListener("click", () => goTo("platform-admin.html"));
+      document.getElementById("navManageEventsBtn")?.addEventListener("click", () => goTo(isSuperAdmin ? "admin.html?platformTools=1" : "admin.html#events"));
       document.getElementById("navCreateEventBtn")?.addEventListener("click", () => goTo("admin.html?action=create"));
+      document.getElementById("navMyEventsBtn")?.addEventListener("click", () => goTo("my-events.html"));
+      document.getElementById("navExploreEventsBtn")?.addEventListener("click", () => goTo("index.html#events-directory"));
       document.getElementById("navChangePwBtn")?.addEventListener("click", () => {
         menu.classList.remove("open");
         window.openChangePasswordModal();
@@ -668,11 +721,43 @@
       });
     } else {
       slot.innerHTML = `
-        <button type="button" class="btn btn-ghost btn-sm" id="openPortalLoginBtn">Sign In</button>
-        <button type="button" class="btn btn-primary btn-sm" id="openPortalSignupBtn" style="margin-left:4px;">Get Started</button>
+        <a href="login.html" class="btn btn-ghost btn-sm" id="openPortalLoginBtn">Sign In</a>
+        <a href="login.html?mode=signup" class="btn btn-primary btn-sm" id="openPortalSignupBtn" style="margin-left:4px;">Get Started</a>
       `;
-      document.getElementById("openPortalLoginBtn")?.addEventListener("click", () => window.openPortalAuthModal("login"));
-      document.getElementById("openPortalSignupBtn")?.addEventListener("click", () => window.openPortalAuthModal("signup"));
+    }
+  }
+
+  function prefillPublicFormsFromSession(user) {
+    if (!user?.authenticated) return;
+    // Auto-fill booking registration form for signed-in participants
+    if (document.body.dataset.page === "booking") {
+      const fillIfEmpty = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val && !el.value.trim()) el.value = val;
+      };
+      fillIfEmpty("name", user.name);
+      fillIfEmpty("email", user.email);
+      fillIfEmpty("uid", user.uid);
+      fillIfEmpty("phone", user.phone);
+      fillIfEmpty("college", user.college);
+      if (user.user_type === "student" || user.user_type === "professional") {
+        const typeInput = document.getElementById("userType");
+        if (typeInput) typeInput.value = user.user_type;
+        document.querySelectorAll(".role-card[data-role]").forEach((card) => {
+          card.classList.toggle("selected", card.dataset.role === user.user_type);
+        });
+      }
+      const sub = document.getElementById("bookingSubheading");
+      if (sub && user.name) {
+        sub.textContent = `Signed in as ${user.name} — your profile details are pre-filled below.`;
+      }
+    }
+    // Auto-fill review email on event detail page
+    if (document.body.dataset.page === "event-detail") {
+      const reviewEmail = document.getElementById("reviewEmail");
+      if (reviewEmail && user.email && !reviewEmail.value.trim()) {
+        reviewEmail.value = user.email;
+      }
     }
   }
 
@@ -712,6 +797,7 @@
       window.eventNexusUser = data.authenticated ? data : null;
       renderNavAccountState();
       revealManageEventButtons();
+      prefillPublicFormsFromSession(window.eventNexusUser);
     } catch {
       // Offline / not logged in
     }

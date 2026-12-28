@@ -64,10 +64,12 @@ CREATE TABLE IF NOT EXISTS users (
   user_id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
   email VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(200) DEFAULT NULL,
+  auth_version INT UNSIGNED NOT NULL DEFAULT 1,
   uid VARCHAR(50),
   college VARCHAR(100),
   phone VARCHAR(20),
-  user_type ENUM('student', 'professional') NOT NULL,
+  user_type ENUM('student', 'professional') NOT NULL DEFAULT 'student',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -5,3 +5,4 @@ server/.env
 *.env.local
 *.log
 .DS_Store
+tmp/

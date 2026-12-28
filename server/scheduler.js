@@ -21,7 +21,7 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
       SELECT
         r.reg_id, r.pass_code, r.checked_in,
         u.name, u.email,
-        e.event_id, e.event_name, e.event_date, e.event_time, e.location
+        e.event_id, e.event_name, e.event_date, e.event_time, e.location, e.certificate_released
       FROM registrations r
       JOIN users u ON r.user_id = u.user_id
       JOIN events e ON r.event_id = e.event_id
@@ -71,7 +71,9 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
             attendee: { name: row.name, email: row.email },
             event: row,
             registration: row,
-            certUrl: `${base}/api/certificate?pass_code=${encodeURIComponent(row.pass_code)}`,
+            certUrl: Number(row.certificate_released) === 1
+              ? `${base}/api/certificate?pass_code=${encodeURIComponent(row.pass_code)}`
+              : null,
             reviewUrl: `${base}/events.html?id=${row.event_id}`
           });
           stats.sent_post++;

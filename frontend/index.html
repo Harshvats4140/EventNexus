@@ -23,6 +23,7 @@
 
       <nav class="nav-links" aria-label="Main navigation">
         <a href="index.html" class="nav-link active">Discover</a>
+        <a href="my-events.html" class="nav-link">My Events</a>
         <a href="#events-directory" class="nav-link">Events</a>
         <a href="#gallery" class="nav-link">Gallery</a>
         <a href="#faq" class="nav-link">FAQ</a>
@@ -30,13 +31,13 @@
       </nav>
 
       <div class="nav-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="openPassLookupBtn" aria-label="Find My Pass" title="Find My Pass">
+        <a href="my-events.html" class="btn btn-secondary btn-sm" aria-label="My Registered Events" title="View your registered events">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
             <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
           </svg>
-          Find My Pass
-        </button>
+          My Events
+        </a>
         <button type="button" class="btn-icon" data-theme-toggle title="Toggle theme"></button>
         <button type="button" class="btn-icon mobile-nav-trigger" id="mobilePublicMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -51,11 +52,12 @@
 
   <nav class="mobile-nav-drawer" id="mobilePublicNav" aria-label="Mobile navigation">
     <a href="index.html">Discover</a>
+    <a href="my-events.html">My Registered Events</a>
     <a href="#events-directory">Upcoming Events</a>
     <a href="#gallery">Gallery</a>
     <a href="#faq">FAQ</a>
     <a href="#support">Help &amp; Support</a>
-    <button type="button" onclick="window.openPortalAuthModal && window.openPortalAuthModal('login')">Sign In / Manage Events</button>
+    <a href="login.html">Sign In / Create Account</a>
   </nav>
 
   <!-- ================= HERO SECTION ================= -->
@@ -344,7 +346,7 @@
       <button type="button" class="lightbox-nav lightbox-prev" id="lightboxPrevBtn" aria-label="Previous photo">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <img src="" alt="" class="lightbox-img" id="lightboxImg">
+      <img alt="" class="lightbox-img" id="lightboxImg">
       <button type="button" class="lightbox-nav lightbox-next" id="lightboxNextBtn" aria-label="Next photo">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
@@ -383,7 +385,7 @@
               <span>How do I access or cancel my Digital QR Pass after registering?</span>
               <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
             </button>
-            <div class="faq-body"><div class="faq-body-inner"><p>Every confirmed registration includes a scannable pass and a personalised participant ID card. Click <strong>Find My Pass</strong> in the top navigation bar to open your pass, download your ID card, or save a Calendar invite. Your PDF certificate appears after the event organizer releases it.</p></div></div>
+            <div class="faq-body"><div class="faq-body-inner"><p>Every confirmed registration includes a QR pass and a personalised participant ID card. Open <strong><a href="my-events.html">My Events</a></strong> in the top navigation bar and enter your registered email (no pass code needed) to view all your registered events, entry QR codes, payment status, ID cards, calendar invites, and certificates once released.</p></div></div>
           </div>
 
           <div class="faq-item" data-faq-group="attendees">
@@ -415,7 +417,7 @@
               <span>How can I create an organizer account and manage my own events?</span>
               <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
             </button>
-            <div class="faq-body"><div class="faq-body-inner"><p>Click <strong>Sign In &rarr; Create Account</strong> in the top navbar (or inside the Organizer Console). You can join the flagship Ascent Circle workspace or create your own club portal, then immediately create events, configure multi-tier tickets, custom forms, live polls, and print 6-up QR lanyard badges. Forgot your password? Use the 6-digit OTP reset flow anytime.</p></div></div>
+            <div class="faq-body"><div class="faq-body-inner"><p>Click <strong><a href="login.html?mode=signup">Get Started</a></strong> in the top navigation bar and choose <strong>I'm an Organizer</strong> to launch a free workspace in seconds — or choose <strong>I'm a Participant</strong> for an attendee account. Organizers can publish events, configure ticket tiers, approve UPI payments, scan QR check-ins, and design custom certificates.</p></div></div>
           </div>
 
           <div class="faq-item" data-faq-group="organizers">
@@ -431,7 +433,7 @@
               <span>How do I download my Certificate of Participation?</span>
               <span class="faq-chevron"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg></span>
             </button>
-            <div class="faq-body"><div class="faq-body-inner"><p>After the event organizer releases certificates, open <strong>Find My Pass</strong> with your pass code and choose <strong>Certificate PDF</strong>. Each certificate includes the participant's name, event details, verification code, EventNexus name, and Ascent Circle branding.</p></div></div>
+            <div class="faq-body"><div class="faq-body-inner"><p>After the event organizer releases certificates, open <strong><a href="my-events.html">My Events</a></strong> with your registered email and click <strong>Download Certificate</strong> next to the event. Each certificate includes the participant's name, event details, verification code, EventNexus name, and Ascent Circle branding.</p></div></div>
           </div>
         </div>
       </div>
@@ -541,12 +543,12 @@
 
       <div class="modal-body">
         <p style="font-size:13.5px; color:var(--text-secondary); margin-bottom:14px;">
-          Enter the private pass code from your confirmation email or QR pass. A matching email is required before cancellation.
+          Enter the email address you registered with (or a pass code) to view your passes, or open the full <a href="my-events.html" style="color:var(--accent); font-weight:600;">My Registered Events portal</a>.
         </p>
 
         <form id="passLookupForm" style="display:flex; gap:10px; flex-wrap:wrap;">
-          <input type="text" id="passLookupInput" class="input-control mono" style="flex:1; min-width:220px;" placeholder="EVR-1A2B3C4D5E6F77889900" autocomplete="off" required>
-          <button type="submit" class="btn btn-primary" id="passLookupSubmitBtn">Find Passes</button>
+          <input type="text" id="passLookupInput" class="input-control" style="flex:1; min-width:220px;" placeholder="you@university.edu or EVR-..." autocomplete="email" required>
+          <button type="submit" class="btn btn-primary" id="passLookupSubmitBtn">Find Events</button>
         </form>
 
         <div id="passLookupMsg" class="form-alert" role="status" aria-live="polite"></div>
@@ -559,7 +561,7 @@
   <!-- ================= MULTI-COLUMN SAAS FOOTER ================= -->
   <footer class="site-footer saas-footer">
     <div class="container">
-      <div class="footer-free-banner"><div><span class="footer-free-kicker">EVENTNEXUS WORKSPACES</span><strong>Bring your community together. Keep every feature free.</strong><span>Event discovery, registration, team access, analytics, and QR check-in in one branded workspace.</span></div><a href="admin.html?signup=1" class="btn btn-primary">Create a free workspace <span aria-hidden="true">→</span></a></div>
+      <div class="footer-free-banner"><div><span class="footer-free-kicker">EVENTNEXUS WORKSPACES</span><strong>Bring your community together. Keep every feature free.</strong><span>Event discovery, registration, team access, analytics, and QR check-in in one branded workspace.</span></div><a href="login.html?role=organizer&amp;mode=signup" class="btn btn-primary">Create a free workspace <span aria-hidden="true">→</span></a></div>
       <div class="footer-grid">
         <div class="footer-col footer-brand-col">
           <a href="index.html" class="brand brand-footer-lockup" style="margin-bottom:12px;">
@@ -580,9 +582,10 @@
           <h4>Explore</h4>
           <div class="footer-link-list">
             <a href="#events-directory">Discover events</a>
+            <a href="my-events.html">My registered events</a>
             <a href="#gallery">Event photos</a>
             <a href="admin.html">Organizer console</a>
-            <a href="admin.html?signup=1">Create a free workspace</a>
+            <a href="login.html?role=organizer&amp;mode=signup">Create a free workspace</a>
           </div>
         </div>
 
