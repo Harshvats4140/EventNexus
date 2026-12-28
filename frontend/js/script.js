@@ -1899,7 +1899,7 @@ async function initAdminPage() {
           errBox.innerHTML = `<span>You are currently signed in as Participant <strong>${escapeHtml(who)}</strong>. Sign in with an Organizer account below, or <a href="my-events.html" style="text-decoration:underline; font-weight:600;">open My Events</a>.</span>`;
         }
       } else {
-        if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name);
+        if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name, data.email);
         unlockAdminConsole();
       }
     }
@@ -1944,7 +1944,7 @@ function initAdminAuth() {
         if (res.ok && result.success) {
           if (typeof window.clearAuthToken === "function") window.clearAuthToken();
           passInput.value = "";
-          if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(result.role, result.name);
+          if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(result.role, result.name, result.email);
           unlockAdminConsole();
           showToast("Welcome back", "Signed in to EventNexus Console.", "success");
         } else {

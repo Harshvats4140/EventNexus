@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.json">
+  <script>try{const t=localStorage.getItem("eventnexus_theme")||localStorage.getItem("eventra_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch{}</script>
   <title>Event Organizer Console — EventNexus</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -169,8 +170,6 @@
       </div>
       <div style="margin-top:12px; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; font-size:12px;">
         <a href="login.html?role=participant" style="color:var(--accent); font-weight:600;">Participant? Sign in here</a>
-        <span aria-hidden="true" style="color:var(--border-strong);">&bull;</span>
-        <a href="platform-admin.html" style="color:var(--text-muted);">Site owner sign in</a>
       </div>
     </div>
   </div>
@@ -321,7 +320,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <a href="platform-admin.html" class="sidebar-item superadmin-only">
+        <a href="platform-admin.html" id="sidebarPlatformAdminLink" class="sidebar-item superadmin-only" style="display:none;">
           <span class="sidebar-item-left">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
               stroke-linejoin="round">

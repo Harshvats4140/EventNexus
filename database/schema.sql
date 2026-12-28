@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS staff_users (
   role ENUM('super_admin', 'organizer', 'volunteer') NOT NULL DEFAULT 'volunteer',
   club_id INT DEFAULT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
+  verified TINYINT(1) NOT NULL DEFAULT 1,
+  verified_at TIMESTAMP NULL DEFAULT NULL,
   auth_version INT UNSIGNED NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_staff_email (email),
@@ -86,6 +88,9 @@ CREATE TABLE IF NOT EXISTS events (
   event_type ENUM('limited', 'unlimited') NOT NULL,
   max_slots INT DEFAULT NULL,
   fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  certificate_released TINYINT(1) NOT NULL DEFAULT 0,
+  certificate_config_json MEDIUMTEXT DEFAULT NULL,
+  certificate_released_at TIMESTAMP NULL DEFAULT NULL,
   club_id INT DEFAULT NULL,
   created_by_staff_id INT DEFAULT NULL,
   team_enabled TINYINT(1) NOT NULL DEFAULT 0,
@@ -315,6 +320,19 @@ CREATE TABLE IF NOT EXISTS password_resets (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_password_resets_email (email, used, expires_at),
   CONSTRAINT fk_password_resets_staff FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS participant_password_resets (
+  reset_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  email VARCHAR(100) NOT NULL,
+  code_hash VARCHAR(128) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used TINYINT(1) NOT NULL DEFAULT 0,
+  attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_part_pw_resets_email (email, used, expires_at),
+  CONSTRAINT fk_part_pw_resets_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS support_tickets (

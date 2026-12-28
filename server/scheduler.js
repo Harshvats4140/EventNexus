@@ -8,7 +8,12 @@ async function runReminderCycle(db, mailer, publicBaseUrl = "") {
   const stats = { checked: 0, sent_24h: 0, sent_1h: 0, sent_post: 0, mailerConfigured: mailer.isConfigured() };
   if (!mailer.isConfigured()) return stats;
 
-  const configuredBase = publicBaseUrl || process.env.PUBLIC_APP_URL || "";
+  const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "";
+  const configuredBase = publicBaseUrl || process.env.PUBLIC_APP_URL || vercelUrl || "";
   if (process.env.NODE_ENV === "production" && !configuredBase) {
     console.error("[scheduler] PUBLIC_APP_URL is required in production; reminder links were not sent.");
     return stats;

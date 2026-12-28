@@ -38,6 +38,8 @@ const requiredFiles = [
   ".dockerignore",
   "render.yaml",
   "railway.json",
+  "vercel.json",
+  "api/index.js",
   "ecosystem.config.cjs",
   ".env.example",
   "server/.env.example",
@@ -67,7 +69,7 @@ for (const rel of requiredFiles) {
 if (missingAssets === 0) ok(`All ${requiredFiles.length} required deployment & frontend assets present`);
 
 // 3. JSON files
-for (const rel of ["package.json", "server/package.json", "frontend/manifest.json", "railway.json"]) {
+for (const rel of ["package.json", "server/package.json", "frontend/manifest.json", "railway.json", "vercel.json"]) {
   try {
     JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
     ok(`Valid JSON: ${rel}`);
@@ -78,6 +80,7 @@ for (const rel of ["package.json", "server/package.json", "frontend/manifest.jso
 
 // 4. JavaScript syntax checks
 const jsFiles = [
+  "api/index.js",
   ...fs.readdirSync(path.join(ROOT, "server")).filter((f) => f.endsWith(".js")).map((f) => path.join("server", f)),
   ...fs.readdirSync(path.join(ROOT, "frontend/js")).filter((f) => f.endsWith(".js")).map((f) => path.join("frontend/js", f)),
   "frontend/sw.js",

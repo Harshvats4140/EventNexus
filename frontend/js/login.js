@@ -42,7 +42,7 @@
   }
 
   function clearAllAlerts() {
-    ["partLoginMsg", "partSignupMsg", "orgLoginMsg", "orgSignupMsg", "orgForgotMsg"].forEach((id) => setAlert(id, ""));
+    ["partLoginMsg", "partSignupMsg", "partForgotMsg", "orgLoginMsg", "orgSignupMsg", "orgForgotMsg"].forEach((id) => setAlert(id, ""));
   }
 
   function measurePasswordStrength(pw, minLen) {
@@ -97,7 +97,7 @@
   function selectRoleAndMode(role, mode = state.mode || "login", prefillEmail = "") {
     if (role !== "participant" && role !== "organizer") return;
     state.role = role;
-    state.mode = mode === "forgot" && role === "participant" ? "login" : mode;
+    state.mode = mode;
     clearAllAlerts();
 
     document.querySelectorAll("[data-role-choice]").forEach((btn) => {
@@ -119,9 +119,15 @@
       pill.textContent = "Participant Account";
       pill.className = "role-active-pill participant";
       switchBtn.textContent = "Switch to Organizer →";
-      title.textContent = state.mode === "signup" ? "Create your Participant account" : "Sign in as a Participant";
+      title.textContent = state.mode === "signup"
+        ? "Create your Participant account"
+        : state.mode === "forgot"
+        ? "Reset your Participant password"
+        : "Sign in as a Participant";
       sub.textContent = state.mode === "signup"
         ? "One free account to access all your registered events, QR entry passes, and certificates."
+        : state.mode === "forgot"
+        ? "Enter your registered email to receive a 6-digit verification code."
         : "Sign in to view your registered events, verify UPI payments, and download certificates.";
     } else {
       pill.textContent = "Organizer Workspace";
@@ -185,12 +191,13 @@
         : user.role === "volunteer"
         ? "Event Staff"
         : "Participant";
+      const isOwner = Boolean(user.is_platform_owner || (user.role === "super_admin" && String(user.email || "").toLowerCase() === "ascentcircle.official@gmail.com"));
       title.textContent = `Signed in as ${user.name || user.email} (${roleText})`;
       desc.textContent = "Jump straight to your dashboard, or sign in below to switch accounts.";
-      if (user.role === "super_admin") {
+      if (isOwner) {
         dashBtn.href = "platform-admin.html";
         dashBtn.textContent = "Open Platform Admin";
-      } else if (user.role === "organizer" || user.role === "volunteer") {
+      } else if (user.role === "organizer" || user.role === "volunteer" || user.role === "super_admin") {
         dashBtn.href = "admin.html";
         dashBtn.textContent = "Open Organizer Console";
       } else {
@@ -233,12 +240,87 @@
       selectRoleAndMode(nextRole, state.mode === "forgot" ? "login" : state.mode);
     });
 
+    $("partGotoForgotBtn")?.addEventListener("click", () => selectRoleAndMode("participant", "forgot"));
+    $("partBackToLoginBtn")?.addEventListener("click", () => selectRoleAndMode("participant", "login"));
     $("orgGotoForgotBtn")?.addEventListener("click", () => selectRoleAndMode("organizer", "forgot"));
     $("orgBackToLoginBtn")?.addEventListener("click", () => selectRoleAndMode("organizer", "login"));
 
     $("alreadySignedInLogoutBtn")?.addEventListener("click", async () => {
       try { await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include" }); } catch {}
+      try { localStorage.removeItem("eventnexus_my_email"); } catch {}
       $("alreadySignedInBanner").hidden = true;
+    });
+
+    // 1b. Participant Forgot Password
+    $("partForgotStep1")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setAlert("partForgotMsg", "");
+      const btn = $("partForgotSendBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Sending code…";
+      try {
+        const res = await fetch(`${API_BASE}/participant/forgot-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: $("partForgotEmail").value.trim() })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          setAlert("partForgotMsg", data.message || "Verification code sent.", "success");
+          $("partForgotStep2").style.display = "block";
+          if (data.dev_reset_code) {
+            $("partForgotDevBox").style.display = "flex";
+            $("partForgotDevCode").textContent = data.dev_reset_code;
+            $("partForgotAutofillBtn").onclick = () => {
+              $("partResetCode").value = data.dev_reset_code;
+              $("partResetNewPass").focus();
+            };
+          } else {
+            $("partForgotDevBox").style.display = "none";
+          }
+        } else {
+          setAlert("partForgotMsg", data.error || "Could not send code.");
+        }
+      } catch {
+        setAlert("partForgotMsg", "We couldn't reach EventNexus right now. Please try again.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    $("partForgotStep2")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setAlert("partForgotMsg", "");
+      const btn = $("partResetSubmitBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Updating…";
+      try {
+        const email = $("partForgotEmail").value.trim().toLowerCase();
+        const res = await fetch(`${API_BASE}/participant/reset-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            code: $("partResetCode").value.trim(),
+            new_password: $("partResetNewPass").value
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          selectRoleAndMode("participant", "login", email);
+          setAlert("partLoginMsg", "Password updated! Sign in with your new password.", "success");
+        } else {
+          setAlert("partForgotMsg", data.error || "Invalid or expired code.");
+        }
+      } catch {
+        setAlert("partForgotMsg", "We couldn't reach EventNexus right now. Please try again.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     });
 
     // 1. Participant Sign In
@@ -347,7 +429,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
-          if (data.role === "super_admin") {
+          if (data.role === "super_admin" && String(data.email || "").toLowerCase() === "ascentcircle.official@gmail.com") {
             window.location.href = safeNextUrl("platform-admin.html");
           } else {
             window.location.href = safeNextUrl("admin.html");
@@ -396,6 +478,11 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
+          if (data.pending_verification) {
+            e.target.reset();
+            setAlert("orgSignupMsg", data.message || "Your organizer workspace has been submitted for verification by the Platform Admin. You can sign in once approved.", "success");
+            return;
+          }
           window.location.href = safeNextUrl("admin.html");
           return;
         }

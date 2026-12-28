@@ -189,6 +189,43 @@ function createPlatformRouter({ db, requireRole, logAudit, apiCache, bumpSession
     }
   });
 
+  router.patch("/platform/staff/:id/verify", requireSuperAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const verified = req.body?.verified ? 1 : 0;
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, error: "Invalid account ID." });
+    try {
+      const [rows] = await db.query("SELECT staff_id, name, email, role FROM staff_users WHERE staff_id = ? LIMIT 1", [id]);
+      if (!rows.length) return res.status(404).json({ success: false, error: "Account not found." });
+      if (verified) {
+        await db.query("UPDATE staff_users SET verified = 1, verified_at = NOW(), active = 1 WHERE staff_id = ?", [id]);
+        logAudit("ORGANIZER_VERIFIED", "staff", id, `Verified organizer ${rows[0].name} (${rows[0].email})`, req.admin.email || req.admin.name);
+      } else {
+        await db.query("UPDATE staff_users SET verified = 0, verified_at = NULL, auth_version = auth_version + 1 WHERE staff_id = ?", [id]);
+        logAudit("ORGANIZER_UNVERIFIED", "staff", id, `Revoked verification for ${rows[0].name} (${rows[0].email})`, req.admin.email || req.admin.name);
+      }
+      res.json({ success: true, verified: Boolean(verified) });
+    } catch {
+      res.status(500).json({ success: false, error: "Could not update organizer verification." });
+    }
+  });
+
+  router.post("/platform/bulk/staff-verify", requireSuperAdmin, async (req, res) => {
+    const selfId = Number(req.admin.staff_id || 0);
+    const ids = parseIdArray(req.body?.staff_ids).filter((id) => id !== selfId);
+    const verified = req.body?.verified ? 1 : 0;
+    if (!ids.length) return res.status(400).json({ success: false, error: "Select at least one account." });
+    const ph = ids.map(() => "?").join(",");
+    try {
+      const [result] = verified
+        ? await db.query(`UPDATE staff_users SET verified = 1, verified_at = NOW(), active = 1 WHERE staff_id IN (${ph})`, ids)
+        : await db.query(`UPDATE staff_users SET verified = 0, verified_at = NULL, auth_version = auth_version + 1 WHERE staff_id IN (${ph})`, ids);
+      logAudit(verified ? "ORGANIZER_VERIFIED" : "ORGANIZER_UNVERIFIED", "staff", `${result.affectedRows}`, `${verified ? "Verified" : "Revoked verification for"} ${result.affectedRows} organizer account(s)`, req.admin.email || req.admin.name);
+      res.json({ success: true, updated: result.affectedRows });
+    } catch {
+      res.status(500).json({ success: false, error: "Bulk verification update failed." });
+    }
+  });
+
   router.patch("/platform/staff/:id/role", requireSuperAdmin, async (req, res) => {
     const id = Number(req.params.id);
     const role = String(req.body?.role || "").trim();

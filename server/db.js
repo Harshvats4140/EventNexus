@@ -4,13 +4,14 @@ const mysql = require("mysql2");
 const crypto = require("crypto");
 
 function buildPoolConfig() {
+  const isVercel = Boolean(process.env.VERCEL);
   const positiveInt = (rawValue, fallback, max) => {
     const value = Number(rawValue);
     return Number.isInteger(value) && value > 0 ? Math.min(value, max) : fallback;
   };
   const base = {
     waitForConnections: true,
-    connectionLimit: positiveInt(process.env.DB_POOL_LIMIT, 10, 100),
+    connectionLimit: positiveInt(process.env.DB_POOL_LIMIT, isVercel ? 3 : 10, 100),
     queueLimit: positiveInt(process.env.DB_QUEUE_LIMIT, 100, 10000),
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
@@ -28,10 +29,12 @@ function buildPoolConfig() {
       password: decodeURIComponent(parsed.password),
       database: parsed.pathname.replace(/^\//, "")
     };
+    const isManagedCloudHost = /(tidbcloud\.com|aivencloud\.com|psdb\.cloud|azure\.com|rds\.amazonaws\.com)$/i.test(parsed.hostname);
     if (
       process.env.DB_SSL === "true" ||
       parsed.searchParams.get("ssl") === "true" ||
-      parsed.searchParams.get("ssl-mode") === "REQUIRED"
+      parsed.searchParams.get("ssl-mode") === "REQUIRED" ||
+      isManagedCloudHost
     ) {
       config.ssl = {
         rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false"
@@ -276,6 +279,8 @@ async function ensureSchemaUpgrades() {
       role ENUM('super_admin','organizer','volunteer') NOT NULL DEFAULT 'volunteer',
       club_id INT DEFAULT NULL,
       active TINYINT(1) NOT NULL DEFAULT 1,
+      verified TINYINT(1) NOT NULL DEFAULT 1,
+      verified_at TIMESTAMP NULL DEFAULT NULL,
       auth_version INT UNSIGNED NOT NULL DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (club_id) REFERENCES clubs(club_id) ON DELETE SET NULL
@@ -386,6 +391,18 @@ async function ensureSchemaUpgrades() {
       INDEX idx_password_resets_email (email, used, expires_at),
       FOREIGN KEY (staff_id) REFERENCES staff_users(staff_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS participant_password_resets (
+      reset_id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      email VARCHAR(100) NOT NULL,
+      code_hash VARCHAR(128) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      used TINYINT(1) NOT NULL DEFAULT 0,
+      attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_part_pw_resets_email (email, used, expires_at),
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS support_tickets (
       ticket_id INT AUTO_INCREMENT PRIMARY KEY,
       ticket_ref VARCHAR(24) NOT NULL UNIQUE,
@@ -419,6 +436,8 @@ async function ensureSchemaUpgrades() {
     { table: "clubs", column: "custom_domain_token", ddl: "ALTER TABLE clubs ADD COLUMN custom_domain_token VARCHAR(64) DEFAULT NULL AFTER custom_domain_verified" },
     { table: "staff_users", column: "auth_version", ddl: "ALTER TABLE staff_users ADD COLUMN auth_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER active" },
     { table: "password_resets", column: "attempt_count", ddl: "ALTER TABLE password_resets ADD COLUMN attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER used" },
+    { table: "staff_users", column: "verified", ddl: "ALTER TABLE staff_users ADD COLUMN verified TINYINT(1) NOT NULL DEFAULT 1 AFTER active" },
+    { table: "staff_users", column: "verified_at", ddl: "ALTER TABLE staff_users ADD COLUMN verified_at TIMESTAMP NULL DEFAULT NULL AFTER verified" },
     { table: "users", column: "password_hash", ddl: "ALTER TABLE users ADD COLUMN password_hash VARCHAR(200) DEFAULT NULL AFTER email" },
     { table: "users", column: "auth_version", ddl: "ALTER TABLE users ADD COLUMN auth_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER password_hash" },
     { table: "events", column: "event_time", ddl: "ALTER TABLE events ADD COLUMN event_time VARCHAR(20) NOT NULL DEFAULT '10:00' AFTER event_date" },

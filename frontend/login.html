@@ -122,11 +122,50 @@
             </div>
             <div class="auth-row-between">
               <label class="auth-check"><input type="checkbox" id="partLoginRemember" checked> Keep me signed in</label>
-              <a href="my-events.html" class="auth-link-btn" style="text-decoration:none;">Quick check with email only &rarr;</a>
+              <button type="button" class="auth-link-btn" id="partGotoForgotBtn">Forgot password?</button>
             </div>
             <button type="submit" class="btn btn-primary btn-lg btn-full" id="partLoginSubmitBtn">Sign In to My Events</button>
+            <div style="margin-top:10px; text-align:center; font-size:12.5px;">
+              <a href="my-events.html" style="color:var(--text-secondary); text-decoration:none;">Just checking a pass? Quick lookup with email &rarr;</a>
+            </div>
             <div id="partLoginMsg" class="form-alert" role="alert"></div>
           </form>
+
+          <!-- ========== PARTICIPANT: FORGOT PASSWORD ========== -->
+          <div id="partForgotPanel" class="role-auth-panel" data-panel="participant-forgot" hidden>
+            <form id="partForgotStep1">
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="partForgotEmail">Registered Participant Email <span class="req">*</span></label>
+                <input type="email" id="partForgotEmail" class="input-control" placeholder="you@university.edu" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full" id="partForgotSendBtn">Send 6-Digit Reset Code</button>
+            </form>
+
+            <div id="partForgotDevBox" style="display:none;" class="dev-code-banner">
+              <div>
+                <div style="font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Verification Code</div>
+                <div class="dev-code-pill" id="partForgotDevCode">------</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="partForgotAutofillBtn">Auto-fill</button>
+            </div>
+
+            <form id="partForgotStep2" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+              <div class="form-group" style="margin-bottom:10px;">
+                <label class="form-label" for="partResetCode">6-Digit Verification Code <span class="req">*</span></label>
+                <input type="text" id="partResetCode" class="input-control mono" placeholder="123456" maxlength="6" pattern="[0-9]{6}" required>
+              </div>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label" for="partResetNewPass">New Password <span class="req">*</span></label>
+                <input type="password" id="partResetNewPass" class="input-control" placeholder="At least 8 characters" minlength="8" maxlength="256" autocomplete="new-password" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full" id="partResetSubmitBtn">Update Password</button>
+            </form>
+
+            <div id="partForgotMsg" class="form-alert" role="status"></div>
+            <div style="margin-top:14px; text-align:center;">
+              <button type="button" class="auth-link-btn" id="partBackToLoginBtn">&larr; Back to Participant Sign In</button>
+            </div>
+          </div>
 
           <!-- ========== PARTICIPANT: CREATE ACCOUNT ========== -->
           <form id="participantSignupForm" class="role-auth-panel" data-panel="participant-signup" hidden>
@@ -287,7 +326,6 @@
           <span>EventNexus &bull; Powered by <strong>Ascent Circle</strong></span>
           <nav aria-label="Footer links">
             <a href="my-events.html">My Registered Events</a>
-            <a href="platform-admin.html">Site Owner Sign In</a>
             <a href="privacy.html">Privacy</a>
             <a href="terms.html">Terms</a>
           </nav>

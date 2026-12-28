@@ -1,0 +1,14 @@
+.git
+.env
+server/.env
+*.env.local
+*.log
+tmp
+tests
+Dockerfile
+docker-compose.yml
+.dockerignore
+ecosystem.config.cjs
+render.yaml
+railway.json
+server/node_modules

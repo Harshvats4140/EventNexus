@@ -64,5 +64,6 @@ if (cluster.isPrimary) {
   process.on("SIGTERM", () => shutdownCluster("SIGTERM"));
   process.on("SIGINT", () => shutdownCluster("SIGINT"));
 } else {
-  require(path.join(__dirname, "app.js"));
+  const { startServer } = require(path.join(__dirname, "app.js"));
+  startServer();
 }

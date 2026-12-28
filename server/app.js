@@ -16,13 +16,14 @@ const mailer = require("./mailer");
 const { createEnterpriseRouter, hashStaffPassword, verifyStaffPassword } = require("./enterpriseRoutes");
 const { createPlatformRouter } = require("./platformRoutes");
 const { dispatchEventWebhooks } = require("./webhooks");
-const { startReminderScheduler } = require("./scheduler");
+const { startReminderScheduler, runReminderCycle } = require("./scheduler");
 const { getGatewayConfig } = require("./payments");
 const { gzipMiddleware } = require("./compression");
 const { apiCache } = require("./cache");
 
 const app = express();
-const IS_PROD = process.env.NODE_ENV === "production";
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const IS_PROD = process.env.NODE_ENV === "production" || IS_VERCEL;
 const PORT = Number(process.env.PORT) || 2000;
 const HOST = process.env.HOST || "0.0.0.0";
 const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || (IS_PROD ? "" : "ascentcircle.official@gmail.com")).trim().toLowerCase();
@@ -121,7 +122,7 @@ async function bumpSessionEpoch() {
 // ===============================
 // REVERSE PROXY & SECURITY HEADERS
 // ===============================
-app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
+app.set("trust proxy", process.env.TRUST_PROXY === "true" || IS_VERCEL ? 1 : false);
 app.set("etag", "strong");
 app.disable("x-powered-by");
 
@@ -150,10 +151,13 @@ app.use(gzipMiddleware);
 // ===============================
 // CORS CONFIGURATION
 // ===============================
-const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const ALLOWED_ORIGINS = [
+  ...(process.env.CORS_ORIGINS || "").split(",").map((s) => s.trim()),
+  process.env.PUBLIC_APP_URL ? String(process.env.PUBLIC_APP_URL).trim().replace(/\/$/, "") : "",
+  process.env.VERCEL_URL ? `https://${String(process.env.VERCEL_URL).trim()}` : "",
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${String(process.env.VERCEL_PROJECT_PRODUCTION_URL).trim()}` : ""
+].filter(Boolean);
+const COOKIE_SAME_SITE = IS_PROD && (process.env.CORS_ORIGINS || "").trim().length > 0 ? "None" : "Lax";
 
 function isAllowedOrigin(origin) {
   if (!origin) return true;
@@ -180,8 +184,12 @@ app.use((req, res, next) => {
     if (hasSessionCookie) return res.status(403).json({ success: false, error: "We couldn't complete that request. Refresh the page and try again." });
     return next();
   }
-  const sameOrigin = `${req.protocol}://${req.get("host")}`;
-  if (origin === sameOrigin || isAllowedOrigin(origin)) return next();
+  const proto = req.protocol;
+  const rawHost = req.get("host");
+  const fwdHost = app.get("trust proxy") ? String(req.headers["x-forwarded-host"] || "").split(",")[0].trim() : "";
+  const sameOrigin = `${proto}://${rawHost}`;
+  const fwdOrigin = fwdHost ? `${proto}://${fwdHost}` : "";
+  if (origin === sameOrigin || (fwdOrigin && origin === fwdOrigin) || isAllowedOrigin(origin)) return next();
   return res.status(403).json({ success: false, error: "We couldn't complete that request. Refresh the page and try again." });
 });
 
@@ -395,12 +403,15 @@ function requireRole(allowedRoles, resolveEventId = null) {
     if (session.staff_id) {
       try {
         const [rows] = await db.query(
-          "SELECT staff_id, name, email, role, club_id, active, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
+          "SELECT staff_id, name, email, role, club_id, active, verified, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
           [session.staff_id]
         );
         const staff = rows[0];
         if (!staff || !staff.active) {
           return res.status(401).json({ success: false, error: "This account is no longer active. Please contact your administrator." });
+        }
+        if (staff.role === "organizer" && !Number(staff.verified)) {
+          return res.status(403).json({ success: false, pending_verification: true, error: "Your organizer account is pending verification by the Platform Admin." });
         }
         if (Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
           return res.status(401).json({ success: false, error: "Your password was updated. Please sign in again." });
@@ -636,6 +647,29 @@ async function handleHealthCheck(req, res) {
 app.get("/api/health", handleHealthCheck);
 app.get("/api/ready", handleHealthCheck);
 
+// Vercel Cron / External Scheduler endpoint for automated event reminders
+app.get("/api/cron/reminders", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  const expected = String(process.env.CRON_SECRET || "").trim();
+  if (!expected) {
+    return res.status(503).json({ success: false, error: "CRON_SECRET is not configured." });
+  }
+  const authHeader = String(req.headers.authorization || "");
+  const provided = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ success: false, error: "Unauthorized cron invocation." });
+  }
+  try {
+    const stats = await runReminderCycle(db, mailer);
+    res.json({ success: true, stats });
+  } catch (err) {
+    console.error("[cron] Reminder sweep failed:", err.message);
+    res.status(500).json({ success: false, error: "Reminder sweep failed." });
+  }
+});
+
 // ===============================
 // ADMIN & ORGANIZER AUTH ROUTES (LOGIN, SIGNUP, FORGOT/RESET, CHANGE PASSWORD)
 // ===============================
@@ -645,7 +679,7 @@ async function issueAuthResponse(req, res, sessionPayload, rememberMe = false) {
   const payload = { ...sessionPayload, epoch, remember_me: rememberMe, iat: Date.now(), exp: Date.now() + ttlSec * 1000 };
   const token = signSessionToken(payload);
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
-  const sameSite = IS_PROD ? "None" : "Lax";
+  const sameSite = COOKIE_SAME_SITE;
   res.setHeader("Cache-Control", "no-store, private");
   res.setHeader("Pragma", "no-cache");
   res.setHeader(
@@ -772,6 +806,14 @@ async function handleLogin(req, res) {
     const [rows] = await db.query("SELECT * FROM staff_users WHERE LOWER(email) = ? AND active = 1", [email]);
     if (rows.length > 0 && verifyStaffPassword(password, rows[0].password_hash)) {
       const staff = rows[0];
+      if (staff.role === "organizer" && !Number(staff.verified)) {
+        LOGIN_FAILURES.delete(lockKey);
+        return res.status(403).json({
+          success: false,
+          pending_verification: true,
+          error: "Your organizer account is pending verification from the Platform Admin. You'll be able to sign in once approved, or contact ascentcircle.official@gmail.com."
+        });
+      }
       sessionPayload = {
         role: staff.role,
         name: staff.name,
@@ -940,20 +982,23 @@ app.post("/api/auth/signup", loginLimiter, noStore, async (req, res) => {
     );
     const passwordHash = hashStaffPassword(password);
     const [ins] = await conn.query(
-      "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, 'organizer', ?, 1)",
+      "INSERT INTO staff_users (name, email, password_hash, role, club_id, active, verified, verified_at) VALUES (?, ?, ?, 'organizer', ?, 1, 0, NULL)",
       [name, email, passwordHash, clubRes.insertId]
     );
     await conn.commit();
 
-    logAudit("ORGANIZER_SIGNUP", "staff", ins.insertId, `${name} (${email}) registered as organizer`, email);
+    logAudit("ORGANIZER_SIGNUP", "staff", ins.insertId, `${name} (${email}) registered as organizer (pending platform admin verification)`, email);
     mailer.sendWelcomeOrganizer({ name, email }).catch(() => {});
 
-    return await issueAuthResponse(
-      req,
-      res,
-      { role: "organizer", name, email, staff_id: ins.insertId, club_id: clubRes.insertId, auth_version: 1, workspace_slug: workspaceSlug },
-      rememberMe
-    );
+    return res.json({
+      success: true,
+      pending_verification: true,
+      role: "organizer",
+      name,
+      email,
+      workspace_slug: workspaceSlug,
+      message: "Organizer workspace submitted! Your account is pending verification from the Platform Admin. Once approved, you can sign in and publish events."
+    });
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
     if (err.code === "ER_DUP_ENTRY") {
@@ -961,6 +1006,111 @@ app.post("/api/auth/signup", loginLimiter, noStore, async (req, res) => {
     }
     console.error("Signup error:", err);
     return res.status(500).json({ success: false, error: "Could not create account right now." });
+  } finally {
+    conn?.release();
+  }
+});
+
+app.post("/api/participant/forgot-password", loginLimiter, noStore, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ success: false, error: "Enter a valid email address." });
+  }
+
+  try {
+    const [rows] = await db.query(
+      "SELECT user_id, name, email FROM users WHERE LOWER(email) = ? AND password_hash IS NOT NULL LIMIT 1",
+      [email]
+    );
+    if (rows.length === 0) {
+      return res.json({ success: true, message: "If a participant account exists for that email, reset instructions have been sent." });
+    }
+
+    const participant = rows[0];
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHmac("sha256", AUTH_SECRET).update(`part:${participant.user_id}:${code}`).digest("hex");
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await db.query("UPDATE participant_password_resets SET used = 1 WHERE user_id = ? AND used = 0", [participant.user_id]);
+    await db.query(
+      "INSERT INTO participant_password_resets (user_id, email, code_hash, expires_at, used) VALUES (?, ?, ?, ?, 0)",
+      [participant.user_id, participant.email, codeHash, expiresAt]
+    );
+
+    let emailed = false;
+    try {
+      emailed = await mailer.sendPasswordResetCode({ name: participant.name, email: participant.email, code });
+    } catch (err) {
+      console.error("[auth] Failed to email participant reset code:", err.message);
+    }
+
+    logAudit("PASSWORD_RESET_REQUESTED", "user", participant.user_id, `Participant reset code issued for ${participant.email}`, participant.email);
+
+    const payload = { success: true, message: "If a participant account exists for that email, reset instructions have been sent." };
+    if (!IS_PROD && !emailed) {
+      payload.dev_reset_code = code;
+      payload.message = "Use the 6-digit verification code shown below to reset your password.";
+    }
+    return res.json(payload);
+  } catch (err) {
+    console.error("Participant forgot password error:", err);
+    return res.status(500).json({ success: false, error: "Could not process password reset request." });
+  }
+});
+
+app.post("/api/participant/reset-password", loginLimiter, noStore, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const code = String(req.body?.code || "").trim();
+  const newPassword = String(req.body?.new_password || "");
+
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ success: false, error: "Enter your email and the 6-digit reset code." });
+  }
+  if (newPassword.length < 8 || newPassword.length > 256) {
+    return res.status(400).json({ success: false, error: "New password must be between 8 and 256 characters." });
+  }
+
+  let conn;
+  try {
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      `SELECT * FROM participant_password_resets
+       WHERE LOWER(email) = ? AND used = 0 AND expires_at >= NOW()
+       ORDER BY reset_id DESC LIMIT 1 FOR UPDATE`,
+      [email]
+    );
+    if (rows.length === 0) {
+      await conn.rollback();
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
+    }
+
+    const record = rows[0];
+    if (Number(record.attempt_count || 0) >= 5) {
+      await conn.query("UPDATE participant_password_resets SET used = 1 WHERE reset_id = ?", [record.reset_id]);
+      await conn.commit();
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
+    }
+    const candidateHash = Buffer.from(crypto.createHmac("sha256", AUTH_SECRET).update(`part:${record.user_id}:${code}`).digest("hex"), "utf8");
+    const expectedHash = Buffer.from(String(record.code_hash), "utf8");
+    if (candidateHash.length !== expectedHash.length || !crypto.timingSafeEqual(candidateHash, expectedHash)) {
+      const attempts = Number(record.attempt_count || 0) + 1;
+      await conn.query("UPDATE participant_password_resets SET attempt_count = ?, used = ? WHERE reset_id = ?", [attempts, attempts >= 5 ? 1 : 0, record.reset_id]);
+      await conn.commit();
+      return res.status(400).json({ success: false, error: "Reset code is invalid or has expired. Request a new code." });
+    }
+
+    const newHash = hashStaffPassword(newPassword);
+    await conn.query("UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE user_id = ?", [newHash, record.user_id]);
+    await conn.query("UPDATE participant_password_resets SET used = 1 WHERE user_id = ?", [record.user_id]);
+    await conn.commit();
+
+    logAudit("PASSWORD_RESET_COMPLETED", "user", record.user_id, `Participant password reset completed for ${email}`, email);
+    return res.json({ success: true, message: "Password updated! You can now sign in with your new password." });
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    console.error("Participant reset password error:", err);
+    return res.status(500).json({ success: false, error: "Failed to reset password." });
   } finally {
     conn?.release();
   }
@@ -1176,11 +1326,11 @@ async function handleAuthMe(req, res) {
   if (session?.staff_id) {
     try {
       const [rows] = await db.query(
-        "SELECT staff_id, name, email, role, club_id, active, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
+        "SELECT staff_id, name, email, role, club_id, active, verified, auth_version FROM staff_users WHERE staff_id = ? LIMIT 1",
         [session.staff_id]
       );
       const staff = rows[0];
-      if (!staff || !staff.active || Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
+      if (!staff || !staff.active || (staff.role === "organizer" && !Number(staff.verified)) || Number(session.auth_version || 1) !== Number(staff.auth_version || 1)) {
         session = null;
       } else {
         role = normalizeRole(staff.role);
@@ -1208,9 +1358,11 @@ async function handleAuthMe(req, res) {
     session = null;
   }
   if (!session) role = "";
+  const isPlatformOwner = Boolean(session && role === "super_admin" && String(session.email || "").toLowerCase() === ADMIN_EMAIL);
   res.json({
     authenticated: Boolean(session && role),
     role: role || null,
+    is_platform_owner: isPlatformOwner,
     name: session?.name || null,
     email: session?.email || null,
     staff_id: session?.staff_id || null,
@@ -1229,13 +1381,13 @@ app.get("/api/auth/me", handleAuthMe);
 app.post("/api/admin/logout", (req, res) => {
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
   res.setHeader("Cache-Control", "no-store, private");
-  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${IS_PROD ? "None" : "Lax"}; Path=/; Max-Age=0${secureAttr}`);
+  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${COOKIE_SAME_SITE}; Path=/; Max-Age=0${secureAttr}`);
   res.json({ success: true });
 });
 app.post("/api/auth/logout", (req, res) => {
   const secureAttr = isSecureRequest(req) ? "; Secure" : "";
   res.setHeader("Cache-Control", "no-store, private");
-  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${IS_PROD ? "None" : "Lax"}; Path=/; Max-Age=0${secureAttr}`);
+  res.setHeader("Set-Cookie", `eventnexus_session=; HttpOnly; SameSite=${COOKIE_SAME_SITE}; Path=/; Max-Age=0${secureAttr}`);
   res.json({ success: true });
 });
 
@@ -1776,8 +1928,8 @@ async function handleMyEventsLookup(req, res) {
   }
 }
 
-app.get("/api/my-events", lookupLimiter, handleMyEventsLookup);
-app.get("/api/my-passes", lookupLimiter, handleMyEventsLookup);
+app.get("/api/my-events", lookupLimiter, noStore, handleMyEventsLookup);
+app.get("/api/my-passes", lookupLimiter, noStore, handleMyEventsLookup);
 
 app.post("/api/my-passes/submit-payment", lookupLimiter, async (req, res) => {
   const passCode = String(req.body?.pass_code || "").trim().toUpperCase();
@@ -3257,29 +3409,32 @@ app.use((err, req, res, next) => {
 });
 
 // ===============================
-// START SERVER & GRACEFUL SHUTDOWN
+// START SERVER, SERVERLESS INIT & GRACEFUL SHUTDOWN
 // ===============================
 let server;
 let schedulerTimer;
 let shuttingDown = false;
+let readyPromise = null;
 
-async function ensureSchemaWithRetry(maxAttempts = 5) {
+async function ensureSchemaWithRetry(maxAttempts = IS_VERCEL ? 2 : 5) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       await ensureSchemaUpgrades();
       return;
     } catch (err) {
       if (attempt === maxAttempts) throw err;
-      const delayMs = attempt * 2000;
+      const delayMs = attempt * (IS_VERCEL ? 500 : 2000);
       console.warn(`[startup] DB init attempt ${attempt}/${maxAttempts} failed (${err.message}). Retrying in ${delayMs}ms...`);
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
 }
 
-ensureSchemaWithRetry(5).then(async () => {
-  // Ensure default Ascent Circle club workspace exists on fresh DBs
-  try {
+async function ensureReady() {
+  if (readyPromise) return readyPromise;
+  readyPromise = (async () => {
+    await ensureSchemaWithRetry();
+    // Ensure default Ascent Circle club workspace exists on fresh DBs
     await db.query(
       `INSERT IGNORE INTO clubs (slug, name, tagline, accent_color)
        VALUES ('ascent-circle', 'Ascent Circle', 'Flagship Campus & Tech Community Events', '#4f46e5')`
@@ -3296,35 +3451,47 @@ ensureSchemaWithRetry(5).then(async () => {
         console.log(`[startup] Assigned ${eventBackfill.affectedRows} unscoped events and ${staffBackfill.affectedRows} staff accounts to the Ascent Circle workspace.`);
       }
     }
-  } catch (err) {
-    console.error("[startup] Default workspace initialization failed:", err.message);
+  })().catch((err) => {
+    readyPromise = null;
     throw err;
-  }
-
-  const shouldRunScheduler =
-    process.env.ENABLE_SCHEDULER !== "false" &&
-    (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === "0");
-  if (shouldRunScheduler) {
-    schedulerTimer = startReminderScheduler(db, mailer);
-  } else {
-    console.log(`[server] Reminder scheduler delegated to primary worker (PID ${process.pid}).`);
-  }
-
-  server = app.listen(PORT, HOST, () => {
-    console.log(`[server] EventNexus (Powered by Ascent Circle) worker PID ${process.pid} listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
   });
-  // Prevent 502s behind cloud load balancers (Render, AWS ALB, Nginx, Cloudflare)
-  server.keepAliveTimeout = 65000;
-  server.headersTimeout = 66000;
-}).catch(async (err) => {
-  console.error("[server] Startup stopped because database initialization failed:", err.message);
-  try {
-    await closePool();
-  } catch (closeErr) {
-    console.error("[server] Could not close the database pool:", closeErr.message);
-  }
-  process.exitCode = 1;
-});
+  return readyPromise;
+}
+
+function startServer() {
+  ensureReady().then(() => {
+    const shouldRunScheduler =
+      process.env.ENABLE_SCHEDULER !== "false" &&
+      (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === "0");
+    if (shouldRunScheduler) {
+      schedulerTimer = startReminderScheduler(db, mailer);
+    } else {
+      console.log(`[server] Reminder scheduler delegated to primary worker (PID ${process.pid}).`);
+    }
+
+    server = app.listen(PORT, HOST, () => {
+      console.log(`[server] EventNexus (Powered by Ascent Circle) worker PID ${process.pid} listening on http://${HOST}:${PORT} (${IS_PROD ? "production" : "development"})`);
+    });
+    // Prevent 502s behind cloud load balancers (Render, AWS ALB, Nginx, Cloudflare)
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
+  }).catch(async (err) => {
+    console.error("[server] Startup stopped because database initialization failed:", err.message);
+    try {
+      await closePool();
+    } catch (closeErr) {
+      console.error("[server] Could not close the database pool:", closeErr.message);
+    }
+    process.exitCode = 1;
+  });
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}
+
+if (!IS_VERCEL && require.main === module) {
+  startServer();
+}
 
 async function shutdown(signal) {
   if (shuttingDown) return;
@@ -3354,5 +3521,4 @@ async function shutdown(signal) {
   }
 }
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+module.exports = { app, ensureReady, startServer };

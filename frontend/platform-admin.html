@@ -47,7 +47,7 @@
       <nav class="platform-nav" aria-label="Site owner navigation">
         <button class="active" type="button" data-platform-view="overview"><span>◫</span>Overview</button>
         <button type="button" data-platform-view="workspaces"><span>▦</span>Workspaces</button>
-        <button type="button" data-platform-view="organizers"><span>♙</span>Organizers &amp; Staff</button>
+        <button type="button" data-platform-view="organizers"><span>♙</span>Organizers &amp; Staff <strong id="platformPendingOrgBadge" class="badge badge-warning" style="margin-left:auto; display:none; font-size:11px; padding:1px 7px;">0</strong></button>
         <button type="button" data-platform-view="events"><span>▣</span>All Events</button>
         <button type="button" data-platform-view="attendees"><span>♧</span>Attendees</button>
         <button type="button" data-platform-view="support"><span>✉</span>Support</button>
@@ -71,6 +71,15 @@
           <article><span>Organizer accounts</span><strong id="platformOrganizerCount">—</strong><small id="platformStaffCount">Including event staff</small></article>
           <article><span>Events</span><strong id="platformEventCount">—</strong><small>Across every workspace</small></article>
           <article><span>Registrations</span><strong id="platformRegistrationCount">—</strong><small id="platformCheckedInCount">All attendee passes</small></article>
+        </div>
+        <div id="platformPendingOrgBanner" class="platform-card" style="border-color:var(--warning-border); background:var(--warning-soft);" hidden>
+          <div class="platform-card-heading" style="margin-bottom:0;">
+            <div>
+              <h2 id="platformPendingOrgBannerTitle" style="color:var(--warning);">Organizer accounts awaiting verification</h2>
+              <p>Review newly signed-up organizers and approve them before they can sign in and publish events.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-platform-jump="organizers">Review &amp; Verify</button>
+          </div>
         </div>
         <div class="platform-card">
           <div class="platform-card-heading"><div><h2>Platform status</h2><p>See whether EventNexus is ready to use.</p></div><button type="button" class="btn btn-secondary btn-sm" id="platformOverviewCacheClearBtn">Refresh status</button></div>
@@ -111,16 +120,17 @@
           </form>
         </div>
         <div class="platform-card">
-          <div class="platform-card-heading"><div><h2>All organizer and staff accounts</h2><p>Bulk enable/disable, change roles, reset forgotten passwords, or remove accounts.</p></div></div>
+          <div class="platform-card-heading"><div><h2>All organizer and staff accounts</h2><p>Approve newly signed-up organizers, enable/disable accounts, change roles, reset passwords, or remove accounts.</p></div></div>
           <div class="platform-bulk-bar" id="staffBulkBar" hidden>
             <strong id="staffBulkCount">0 selected</strong>
             <div class="platform-bulk-actions">
+              <button class="btn btn-primary btn-sm" type="button" id="bulkStaffVerifyBtn">Verify selected</button>
               <button class="btn btn-secondary btn-sm" type="button" id="bulkStaffEnableBtn">Enable selected</button>
               <button class="btn btn-secondary btn-sm" type="button" id="bulkStaffDisableBtn">Disable selected</button>
               <button class="btn btn-danger-soft btn-sm" type="button" id="bulkStaffDeleteBtn">Delete selected</button>
             </div>
           </div>
-          <div class="table-responsive"><table class="data-table"><thead><tr><th style="width:36px;"><input type="checkbox" id="staffSelectAll" aria-label="Select all staff"></th><th>Name</th><th>Email</th><th>Workspace</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="platformStaffBody"><tr><td colspan="7">Loading accounts…</td></tr></tbody></table></div>
+          <div class="table-responsive"><table class="data-table"><thead><tr><th style="width:36px;"><input type="checkbox" id="staffSelectAll" aria-label="Select all staff"></th><th>Name</th><th>Email</th><th>Workspace</th><th>Role</th><th>Verification &amp; Status</th><th>Actions</th></tr></thead><tbody id="platformStaffBody"><tr><td colspan="7">Loading accounts…</td></tr></tbody></table></div>
         </div>
       </section>
 

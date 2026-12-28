@@ -156,6 +156,8 @@
       ADMIN_PASSWORD_RESET: { cat: "security", label: "Password Changed", tone: "badge-warning", summary: "A team member's password was changed by the platform owner." },
       SESSIONS_REVOKED: { cat: "security", label: "Everyone Signed Out", tone: "badge-danger", summary: `${actor} signed everyone out of EventNexus.` },
       ORGANIZER_SIGNUP: { cat: "security", label: "New Organizer", tone: "badge-accent", summary: rawDetails || `${actor} created a new organizer account.` },
+      ORGANIZER_VERIFIED: { cat: "security", label: "Organizer Verified", tone: "badge-success", summary: rawDetails || `${actor} verified an organizer account.` },
+      ORGANIZER_UNVERIFIED: { cat: "security", label: "Verification Revoked", tone: "badge-warning", summary: rawDetails || `${actor} revoked organizer verification.` },
       STAFF_CREATED: { cat: "admin", label: "Staff Added", tone: "badge-success", summary: rawDetails || `${actor} created a new team account.` },
       STAFF_TOGGLED: { cat: "admin", label: "Account Status", tone: "badge-neutral", summary: rawDetails || `${actor} enabled or disabled a team account.` },
       STAFF_DELETED: { cat: "admin", label: "Account Deleted", tone: "badge-danger", summary: rawDetails || `${actor} removed a team account.` },
@@ -336,20 +338,44 @@
   }
 
   function renderStaff() {
+    const pendingCount = state.staff.filter((p) => p.role === "organizer" && Number(p.verified ?? 1) === 0).length;
+    const badgeEl = $("platformPendingOrgBadge");
+    if (badgeEl) {
+      badgeEl.textContent = String(pendingCount);
+      badgeEl.style.display = pendingCount > 0 ? "inline-flex" : "none";
+    }
+    const bannerEl = $("platformPendingOrgBanner");
+    if (bannerEl) {
+      bannerEl.hidden = pendingCount === 0;
+      const titleEl = $("platformPendingOrgBannerTitle");
+      if (titleEl) {
+        titleEl.textContent = `${pendingCount} organizer ${pendingCount === 1 ? "account awaits" : "accounts await"} verification`;
+      }
+    }
+
     $("platformStaffBody").innerHTML = state.staff.length
       ? state.staff.map((person) => {
           const id = Number(person.staff_id);
           const active = Boolean(Number(person.active));
+          const isOrganizer = person.role === "organizer";
+          const verified = isOrganizer ? Boolean(Number(person.verified ?? 1)) : true;
           const isSelf = id === Number(window.platformStaffId || 0);
           const checked = state.selectedStaff.has(id) ? "checked" : "";
+          const verifyBadge = isOrganizer
+            ? (verified
+                ? `<span class="badge badge-success">Verified</span>`
+                : `<span class="badge badge-warning">Pending Verification</span>`)
+            : "";
           return `<tr>
             <td><input type="checkbox" data-select-staff="${id}" ${checked} ${isSelf ? "disabled" : ""} aria-label="Select ${escapeHtml(person.name)}"></td>
             <td><strong>${escapeHtml(person.name)}</strong></td>
             <td>${escapeHtml(person.email)}</td>
             <td>${escapeHtml(person.club_name || (person.role === "super_admin" ? "Platform-wide" : "Unassigned"))}</td>
             <td><span class="badge badge-accent">${escapeHtml(person.role.replaceAll("_", " "))}</span></td>
-            <td><span class="badge ${active ? "badge-success" : "badge-neutral"}">${active ? "Active" : "Disabled"}</span></td>
+            <td><div style="display:flex; gap:5px; flex-wrap:wrap;">${verifyBadge}<span class="badge ${active ? "badge-success" : "badge-neutral"}">${active ? "Active" : "Disabled"}</span></div></td>
             <td><div class="table-actions">
+              ${isOrganizer && !verified ? `<button class="btn btn-primary btn-sm" type="button" data-verify-staff="${id}">Verify &amp; Approve</button>` : ""}
+              ${isOrganizer && verified ? `<button class="btn btn-secondary btn-sm" type="button" data-unverify-staff="${id}">Revoke</button>` : ""}
               <button class="btn btn-secondary btn-sm" type="button" data-reset-staff-pw="${id}">Reset PW</button>
               <button class="btn btn-secondary btn-sm" type="button" data-change-staff-role="${id}" ${isSelf ? "disabled" : ""}>Role</button>
               <button class="btn btn-secondary btn-sm" type="button" data-toggle-staff="${id}" ${isSelf ? "disabled" : ""}>${active ? "Disable" : "Enable"}</button>
@@ -607,12 +633,19 @@
       return;
     }
 
-    const button = event.target.closest("button[data-view-attendee], button[data-reset-staff-pw], button[data-change-staff-role], button[data-toggle-staff], button[data-delete-staff], button[data-edit-workspace], button[data-delete-workspace], button[data-delete-event], button[data-delete-registration], button[data-ticket-id], button[data-delete-ticket], button[data-test-webhook], button[data-delete-webhook]");
+    const button = event.target.closest("button[data-view-attendee], button[data-verify-staff], button[data-unverify-staff], button[data-reset-staff-pw], button[data-change-staff-role], button[data-toggle-staff], button[data-delete-staff], button[data-edit-workspace], button[data-delete-workspace], button[data-delete-event], button[data-delete-registration], button[data-ticket-id], button[data-delete-ticket], button[data-test-webhook], button[data-delete-webhook]");
     if (!button) return;
     try {
       if (button.dataset.viewAttendee) {
         openAttendeeDetail(Number(button.dataset.viewAttendee));
         return;
+      } else if (button.dataset.verifyStaff) {
+        await readJson(await api(`/platform/staff/${Number(button.dataset.verifyStaff)}/verify`, { method: "PATCH", body: JSON.stringify({ verified: true }) }));
+        setMessage("Organizer verified and approved! They can now sign in and publish events.", "success");
+      } else if (button.dataset.unverifyStaff) {
+        if (!window.confirm("Revoke verification for this organizer? They will be signed out and blocked until verified again.")) return;
+        await readJson(await api(`/platform/staff/${Number(button.dataset.unverifyStaff)}/verify`, { method: "PATCH", body: JSON.stringify({ verified: false }) }));
+        setMessage("Organizer verification revoked.", "info");
       } else if (button.dataset.resetStaffPw) {
         const pw = window.prompt("Enter a new temporary password (minimum 12 characters):");
         if (!pw) return;
@@ -850,6 +883,13 @@
     });
 
     // Bulk Staff Actions
+    $("bulkStaffVerifyBtn")?.addEventListener("click", async () => {
+      try {
+        const res = await readJson(await api("/platform/bulk/staff-verify", { method: "POST", body: JSON.stringify({ staff_ids: [...state.selectedStaff], verified: 1 }) }));
+        setMessage(`Verified ${res.updated} organizer account(s).`, "success");
+        await loadData();
+      } catch (err) { setMessage(err.message, "error"); }
+    });
     $("bulkStaffEnableBtn")?.addEventListener("click", async () => {
       try {
         const res = await readJson(await api("/platform/bulk/staff-status", { method: "POST", body: JSON.stringify({ staff_ids: [...state.selectedStaff], active: 1 }) }));

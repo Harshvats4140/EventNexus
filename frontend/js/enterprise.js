@@ -690,16 +690,21 @@
   // =========================================================================
   // ADMIN CONSOLE: RBAC + BADGES PDF + TIERS/QUESTIONS/POLLS/QA/TEAMS + ENTERPRISE TAB
   // =========================================================================
-  window.applyStaffRoleUi = function (role, name) {
+  window.applyStaffRoleUi = function (role, name, email) {
     const cleanRole = role || "super_admin";
+    const isPlatformOwner = cleanRole === "super_admin" && String(email || "").toLowerCase() === "ascentcircle.official@gmail.com";
     const qs = new URLSearchParams(window.location.search);
     const platformTools = qs.get("platformTools") === "1" || Boolean(qs.get("manage")) || qs.get("create") === "1" || qs.get("action") === "create";
-    if (cleanRole === "super_admin" && document.body.dataset.page === "admin" && !platformTools) {
+    if (isPlatformOwner && document.body.dataset.page === "admin" && !platformTools) {
       window.location.replace("platform-admin.html");
       return;
     }
     document.body.classList.remove("role-super_admin", "role-organizer", "role-volunteer");
     document.body.classList.add(`role-${cleanRole}`);
+    const sidebarPlatformLink = document.getElementById("sidebarPlatformAdminLink");
+    if (sidebarPlatformLink) {
+      sidebarPlatformLink.style.display = isPlatformOwner ? "flex" : "none";
+    }
     const badge = document.getElementById("staffRoleBadge");
     if (badge) {
       badge.textContent =

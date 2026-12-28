@@ -627,7 +627,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
         return res.status(409).json({ success: false, error: "An account already uses this invitation email. Sign in or ask the organizer to revoke the invite." });
       }
       const [created] = await conn.query(
-        "INSERT INTO staff_users (name, email, password_hash, role, club_id, active) VALUES (?, ?, ?, ?, ?, 1)",
+        "INSERT INTO staff_users (name, email, password_hash, role, club_id, active, verified, verified_at) VALUES (?, ?, ?, ?, ?, 1, 1, NOW())",
         [invite.name, invite.email, hashStaffPassword(password), invite.role, invite.club_id]
       );
       await conn.query("UPDATE workspace_invitations SET status = 'accepted', accepted_at = NOW() WHERE invitation_id = ?", [invite.invitation_id]);
@@ -734,10 +734,10 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
   router.get("/staff", requireRole(["super_admin"]), async (req, res) => {
     try {
       const [rows] = await db.query(
-        `SELECT s.staff_id, s.name, s.email, s.role, s.club_id, s.active, s.created_at, c.name AS club_name
+        `SELECT s.staff_id, s.name, s.email, s.role, s.club_id, s.active, s.verified, s.verified_at, s.created_at, c.name AS club_name
          FROM staff_users s
          LEFT JOIN clubs c ON s.club_id = c.club_id
-         ORDER BY s.created_at DESC`
+         ORDER BY (s.role = 'organizer' AND s.verified = 0) DESC, s.created_at DESC`
       );
       res.json(rows);
     } catch {
@@ -769,7 +769,7 @@ function createEnterpriseRouter({ db, mailer, requireRole, requireEventRole, loo
       }
       const hash = hashStaffPassword(password);
       const [result] = await db.query(
-        "INSERT INTO staff_users (name, email, password_hash, role, club_id) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO staff_users (name, email, password_hash, role, club_id, verified, verified_at) VALUES (?, ?, ?, ?, ?, 1, NOW())",
         [name, email, hash, role, club_id]
       );
       logAudit("STAFF_CREATED", "staff", result.insertId, `Added ${role} account for ${email}`, req.admin.name);

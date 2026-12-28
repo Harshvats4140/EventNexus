@@ -617,13 +617,17 @@
     if (user && user.authenticated) {
       const isParticipant = user.role === "participant";
       const isSuperAdmin = user.role === "super_admin";
+      const isPlatformOwner = Boolean(
+        user.is_platform_owner ||
+        (isSuperAdmin && String(user.email || "").toLowerCase() === "ascentcircle.official@gmail.com")
+      );
       const isOrganizer = user.role === "organizer";
       const isVolunteer = user.role === "volunteer";
       const canChangePw = Boolean(user.staff_id || user.user_id);
 
       const primaryCta = isParticipant
         ? `<a href="my-events.html" class="btn btn-dark btn-sm" style="margin-right:6px;">My Events</a>`
-        : isSuperAdmin
+        : isPlatformOwner
         ? `<a href="platform-admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">Platform Admin</a>`
         : `<a href="admin.html" class="btn btn-dark btn-sm" style="margin-right:6px;">${isVolunteer ? "Check-In Console" : "Manage Events"}</a>`;
 
@@ -640,7 +644,7 @@
         `
         : `
           ${
-            isSuperAdmin
+            isPlatformOwner
               ? `<button type="button" class="nav-account-item" id="navPlatformAdminBtn">
                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                    Platform Admin
@@ -714,7 +718,12 @@
           await fetch(`${apiBase()}/auth/logout`, { method: "POST", credentials: "include" });
         } catch {}
         clearStoredToken();
+        try { localStorage.removeItem("eventnexus_my_email"); } catch {}
         window.eventNexusUser = null;
+        if (document.body.dataset.page === "my-events") {
+          window.location.reload();
+          return;
+        }
         renderNavAccountState();
         revealManageEventButtons();
         toast("Signed out", "You have been signed out of EventNexus.", "info");
@@ -938,9 +947,15 @@
         });
         const data = await res.json();
         if (res.ok && data.success) {
+          if (data.pending_verification) {
+            e.target.reset();
+            setAlert("gateSignupMsg", data.message || "Your organizer workspace has been submitted for verification by the Platform Admin. You can sign in once approved.", "success");
+            toast("Verification pending", "Your organizer account is awaiting Platform Admin approval.", "info");
+            return;
+          }
           storeToken(data.token, true);
           e.target.reset();
-          if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name);
+          if (typeof window.applyStaffRoleUi === "function") window.applyStaffRoleUi(data.role, data.name, data.email);
           if (typeof unlockAdminConsole === "function") unlockAdminConsole();
           else document.getElementById("authGate")?.classList.add("hidden");
           toast("Workspace ready", `${data.workspace_slug ? `/c/${data.workspace_slug}` : "Your workspace"} is ready. Create your first event from the Console.`, "success");
